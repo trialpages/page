@@ -3,9 +3,11 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>Online Değerlendirme Sınavı</title>
+  <title>Canlı P2P Online Değerlendirme Sınavı</title>
   <script src="https://cdn.tailwindcss.com/3.4.17"></script>
   <script src="https://unpkg.com/lucide@0.460.0/dist/umd/lucide.min.js"></script>
+  <script src="https://cdn.jsdelivr.net/npm/peerjs@1.5.5/dist/peerjs.min.js"></script>
+  <script src="https://cdn.jsdelivr.net/npm/canvas-confetti@1.9.3/dist/confetti.browser.min.js"></script>
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link href="https://fonts.googleapis.com/css2?family=Amiri:wght@400;700&family=Inter:wght@400;500;600;700;800&display=swap" rel="stylesheet" />
@@ -61,14 +63,8 @@
     }
 
     @keyframes fadeSlideIn {
-      from {
-        opacity: 0;
-        transform: translateY(10px);
-      }
-      to {
-        opacity: 1;
-        transform: translateY(0);
-      }
+      from { opacity: 0; transform: translateY(10px); }
+      to { opacity: 1; transform: translateY(0); }
     }
 
     .animate-fade-slide {
@@ -96,37 +92,47 @@
       animation: pulseBorder 1s infinite;
     }
 
+    @keyframes clapBounce {
+      0%, 100% { transform: scale(1) rotate(0deg); }
+      25% { transform: scale(1.22) rotate(-10deg); }
+      50% { transform: scale(1.05) rotate(8deg); }
+      75% { transform: scale(1.2) rotate(-6deg); }
+    }
+
+    .animate-clap {
+      animation: clapBounce 0.65s ease-in-out infinite;
+    }
+
     @media print {
-      .no-print {
-        display: none !important;
-      }
-      body {
-        background: #ffffff !important;
-      }
-      .print-card {
-        box-shadow: none !important;
-        border: 1px solid #d1d5db !important;
-      }
+      .no-print { display: none !important; }
+      body { background: #ffffff !important; }
+      .print-card { box-shadow: none !important; border: 1px solid #d1d5db !important; }
     }
   </style>
 </head>
 <body class="min-h-screen islamic-pattern antialiased selection:bg-brand-100 selection:text-brand-900">
 
-  <!-- Top Navigation / Status Header -->
+  <!-- Top Header -->
   <header class="sticky top-0 z-30 bg-white/90 backdrop-blur-md border-b border-stone-200/80 no-print">
-    <div class="max-w-4xl mx-auto px-4 sm:px-6 h-16 flex items-center justify-between gap-3">
+    <div class="max-w-5xl mx-auto px-4 sm:px-6 h-16 flex items-center justify-between gap-3">
       <div class="flex items-center gap-3 min-w-0">
         <div class="w-9 h-9 rounded-xl bg-brand-800 text-gold-400 flex items-center justify-center shrink-0 shadow-sm">
-          <i data-lucide="book-open-check" class="w-5 h-5"></i>
+          <i data-lucide="radio" class="w-5 h-5"></i>
         </div>
         <div class="min-w-0">
-          <h1 class="text-sm sm:text-base font-bold text-stone-900 truncate">Online Değerlendirme Sınavı</h1>
-          <p id="headerSubtitle" class="text-xs text-stone-500 truncate">27 Soru • Güvenli Sınav Oturumu</p>
+          <h1 class="text-sm sm:text-base font-bold text-stone-900 truncate">Canlı P2P Değerlendirme Sınavı</h1>
+          <p id="headerSubtitle" class="text-xs text-stone-500 truncate">27 Soru • 40 sn/Soru • Senkronize P2P Oturum</p>
         </div>
       </div>
 
-      <div class="flex items-center gap-2 sm:gap-3 shrink-0">
-        <!-- Violation Counter Pill (Visible during exam) -->
+      <div class="flex items-center gap-2 sm:gap-2.5 shrink-0">
+        <!-- Room Code Pill -->
+        <div id="headerRoomBadge" class="hidden items-center gap-1.5 px-2.5 py-1 rounded-full text-xs font-bold bg-brand-50 text-brand-800 border border-brand-200">
+          <span class="w-2 h-2 rounded-full bg-emerald-500 animate-pulse"></span>
+          <span>Oda: <strong id="headerRoomCode" class="font-mono tracking-wider">------</strong></span>
+        </div>
+
+        <!-- Violation Counter Pill -->
         <div id="headerViolationBadge" class="hidden items-center gap-1.5 px-2.5 py-1 rounded-full text-xs font-semibold bg-stone-100 text-stone-700 border border-stone-200">
           <i data-lucide="shield-alert" class="w-3.5 h-3.5 text-amber-600"></i>
           <span>İhlal: <strong id="headerViolationCount">0</strong></span>
@@ -136,7 +142,7 @@
         <button
           id="soundToggleBtn"
           type="button"
-          title="Sesli Uyarıları Aç / Kapat"
+          title="Sesleri Aç / Kapat"
           class="inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg text-xs font-medium text-stone-600 hover:text-stone-900 hover:bg-stone-100 border border-stone-200 transition-colors"
         >
           <i id="soundIcon" data-lucide="volume-2" class="w-4 h-4 text-brand-600"></i>
@@ -146,77 +152,71 @@
     </div>
   </header>
 
-  <!-- Main Container -->
-  <main class="max-w-3xl mx-auto px-4 sm:px-6 py-6 sm:py-10">
+  <main class="max-w-5xl mx-auto px-4 sm:px-6 py-6 sm:py-9">
 
-    <!-- SCREEN 1: WELCOME / REGISTRATION -->
-    <section id="welcomeScreen" class="animate-fade-slide">
+    <!-- =================================================================== -->
+    <!-- SCREEN 1: ROLE ENTRY (HOST OR STUDENT)                              -->
+    <!-- =================================================================== -->
+    <section id="welcomeScreen" class="max-w-3xl mx-auto animate-fade-slide">
       <div class="bg-white rounded-3xl shadow-xl shadow-stone-200/60 border border-stone-200/80 overflow-hidden">
-        <!-- Hero Banner -->
-        <div class="bg-gradient-to-br from-brand-900 via-brand-800 to-brand-700 px-6 sm:px-10 py-8 sm:py-10 text-white relative overflow-hidden">
+        <!-- Hero -->
+        <div class="bg-gradient-to-br from-brand-900 via-brand-800 to-brand-700 px-6 sm:px-10 py-8 text-white relative overflow-hidden">
           <div class="absolute -right-10 -top-10 w-48 h-48 rounded-full bg-gold-400/10 blur-2xl pointer-events-none"></div>
-          <div class="absolute -left-10 -bottom-10 w-40 h-40 rounded-full bg-white/5 blur-2xl pointer-events-none"></div>
           <div class="relative">
-            <span class="inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-xs font-semibold bg-white/10 text-gold-100 border border-white/15 mb-4">
-              <i data-lucide="sparkles" class="w-3.5 h-3.5 text-gold-400"></i>
-              Gözetimli Online Sınav Sistemi
+            <span class="inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-xs font-semibold bg-white/10 text-gold-100 border border-white/15 mb-3">
+              <i data-lucide="wifi" class="w-3.5 h-3.5 text-gold-400"></i>
+              Sunucusuz P2P Canlı Sınav Sistemi
             </span>
-            <h2 class="text-2xl sm:text-3xl font-extrabold tracking-tight leading-tight">
-              Hoş Geldiniz
-            </h2>
-            <p class="mt-2.5 text-sm sm:text-base text-brand-100/90 max-w-xl leading-relaxed">
-              Başlamadan önce adınızı ve soyadınızı girin. Sınav kurallarını dikkatlice okuduktan sonra oturumu başlatabilirsiniz.
+            <h2 class="text-2xl sm:text-3xl font-extrabold tracking-tight">Canlı Sınav Oturumu</h2>
+            <p class="mt-2 text-sm sm:text-base text-brand-100/90 max-w-xl leading-relaxed">
+              Yönetici olarak oda açıp sınavı canlı yönetin veya öğrenci olarak oda koduyla katılın.
             </p>
           </div>
         </div>
 
-        <!-- Body -->
-        <div class="p-6 sm:p-10 space-y-7">
-          <!-- Rules Grid -->
-          <div class="grid grid-cols-1 sm:grid-cols-2 gap-3.5">
-            <div class="flex items-start gap-3 p-3.5 rounded-2xl bg-stone-50 border border-stone-200/70">
-              <div class="w-8 h-8 rounded-lg bg-brand-100 text-brand-700 flex items-center justify-center shrink-0 mt-0.5">
-                <i data-lucide="list-ordered" class="w-4 h-4"></i>
-              </div>
-              <div>
-                <h3 class="text-xs font-bold text-stone-900 uppercase tracking-wide">Tek Tek &amp; İleri Yönlü</h3>
-                <p class="text-xs text-stone-600 mt-0.5 leading-relaxed">Toplam 27 soru sırayla gelir. Önceki sorulara geri dönüş yapılamaz.</p>
-              </div>
-            </div>
+        <div class="p-6 sm:p-9 space-y-6">
+          <!-- Role Tabs -->
+          <div class="grid grid-cols-2 gap-2 p-1.5 rounded-2xl bg-stone-100 border border-stone-200">
+            <button
+              id="roleStudentTab"
+              type="button"
+              class="flex items-center justify-center gap-2 py-2.5 px-4 rounded-xl text-sm font-bold bg-white text-brand-800 shadow-sm transition"
+            >
+              <i data-lucide="user" class="w-4 h-4"></i>
+              <span>Öğrenci / Aday</span>
+            </button>
+            <button
+              id="roleHostTab"
+              type="button"
+              class="flex items-center justify-center gap-2 py-2.5 px-4 rounded-xl text-sm font-bold text-stone-600 hover:text-stone-900 transition"
+            >
+              <i data-lucide="presentation" class="w-4 h-4"></i>
+              <span>Host (Yönetici)</span>
+            </button>
+          </div>
 
-            <div class="flex items-start gap-3 p-3.5 rounded-2xl bg-stone-50 border border-stone-200/70">
-              <div class="w-8 h-8 rounded-lg bg-amber-100 text-amber-700 flex items-center justify-center shrink-0 mt-0.5">
-                <i data-lucide="timer" class="w-4 h-4"></i>
-              </div>
-              <div>
-                <h3 class="text-xs font-bold text-stone-900 uppercase tracking-wide">Soru Bazlı Süre</h3>
-                <p class="text-xs text-stone-600 mt-0.5 leading-relaxed">Her soru için tanımlı süre geri sayar. Süre dolunca sonraki soruya geçilir.</p>
-              </div>
+          <!-- Compact Rules -->
+          <div class="grid grid-cols-2 sm:grid-cols-4 gap-2.5 text-xs">
+            <div class="p-3 rounded-xl bg-stone-50 border border-stone-200/70">
+              <p class="font-bold text-stone-900">40 sn / Soru</p>
+              <p class="text-stone-500 mt-0.5">Her soru senkronize süreli</p>
             </div>
-
-            <div class="flex items-start gap-3 p-3.5 rounded-2xl bg-stone-50 border border-stone-200/70">
-              <div class="w-8 h-8 rounded-lg bg-rose-100 text-rose-700 flex items-center justify-center shrink-0 mt-0.5">
-                <i data-lucide="shield-alert" class="w-4 h-4"></i>
-              </div>
-              <div>
-                <h3 class="text-xs font-bold text-stone-900 uppercase tracking-wide">Sekme Güvenlik Uyarısı</h3>
-                <p class="text-xs text-stone-600 mt-0.5 leading-relaxed">Tarayıcıdan veya sekmeden ayrıldığınızda sesli uyarı çalar ve ihlal kaydedilir.</p>
-              </div>
+            <div class="p-3 rounded-xl bg-stone-50 border border-stone-200/70">
+              <p class="font-bold text-stone-900">Test: 5 Puan</p>
+              <p class="text-stone-500 mt-0.5">7 test sorusu (35 puan)</p>
             </div>
-
-            <div class="flex items-start gap-3 p-3.5 rounded-2xl bg-stone-50 border border-stone-200/70">
-              <div class="w-8 h-8 rounded-lg bg-emerald-100 text-emerald-700 flex items-center justify-center shrink-0 mt-0.5">
-                <i data-lucide="check-circle-2" class="w-4 h-4"></i>
-              </div>
-              <div>
-                <h3 class="text-xs font-bold text-stone-900 uppercase tracking-wide">Boş Soru Bırakılamaz</h3>
-                <p class="text-xs text-stone-600 mt-0.5 leading-relaxed">Bir sonraki soruya geçmek için mevcut soruyu mutlaka cevaplamalısınız.</p>
-              </div>
+            <div class="p-3 rounded-xl bg-stone-50 border border-stone-200/70">
+              <p class="font-bold text-stone-900">Açık Uçlu: Alkış</p>
+              <p class="text-stone-500 mt-0.5">Puansız, canlı alkış ödüllü</p>
+            </div>
+            <div class="p-3 rounded-xl bg-stone-50 border border-stone-200/70">
+              <p class="font-bold text-stone-900">Canlı Gözetim</p>
+              <p class="text-stone-500 mt-0.5">Sekme ihlali hosta gider</p>
             </div>
           </div>
 
-          <!-- Registration Form -->
-          <form id="startExamForm" class="space-y-5" novalidate>
+          <!-- STUDENT JOIN FORM -->
+          <form id="startExamForm" class="space-y-4" novalidate>
             <div class="grid grid-cols-1 sm:grid-cols-2 gap-4">
               <div>
                 <label for="firstNameInput" class="block text-sm font-semibold text-stone-800 mb-1.5">
@@ -244,40 +244,337 @@
               </div>
             </div>
 
-            <div id="formErrorBox" class="hidden items-center gap-2 px-4 py-3 rounded-xl bg-rose-50 border border-rose-200 text-rose-700 text-sm font-medium">
-              <i data-lucide="alert-circle" class="w-4 h-4 shrink-0"></i>
-              <span id="formErrorText">Lütfen adınızı ve soyadınızı eksiksiz girin.</span>
+            <div>
+              <label for="roomCodeInput" class="block text-sm font-semibold text-stone-800 mb-1.5">
+                Oda Kodu <span class="text-rose-600">*</span>
+              </label>
+              <input
+                id="roomCodeInput"
+                type="text"
+                maxlength="8"
+                placeholder="Host tarafından paylaşılan 6 haneli kod (Örn: K4M9P2)"
+                class="w-full px-4 py-3 rounded-xl border border-stone-300 bg-white text-stone-900 font-mono uppercase tracking-widest placeholder:font-sans placeholder:tracking-normal placeholder:normal-case placeholder:text-stone-400 focus:outline-none focus:ring-2 focus:ring-brand-500/30 focus:border-brand-600 transition"
+              />
             </div>
 
-            <div class="flex flex-col sm:flex-row items-stretch sm:items-center justify-between gap-3 pt-2">
+            <div id="formErrorBox" class="hidden items-center gap-2 px-4 py-3 rounded-xl bg-rose-50 border border-rose-200 text-rose-700 text-sm font-medium">
+              <i data-lucide="alert-circle" class="w-4 h-4 shrink-0"></i>
+              <span id="formErrorText">Lütfen tüm alanları eksiksiz doldurun.</span>
+            </div>
+
+            <div class="flex flex-col sm:flex-row items-stretch sm:items-center justify-between gap-3 pt-1">
               <button
                 id="testSoundBtn"
                 type="button"
                 class="inline-flex items-center justify-center gap-2 px-4 py-3 rounded-xl text-sm font-semibold text-stone-700 bg-stone-100 hover:bg-stone-200/80 border border-stone-200 transition"
               >
                 <i data-lucide="bell-ring" class="w-4 h-4 text-brand-700"></i>
-                Uyarı Sesini Test Et
+                Sesleri Test Et
               </button>
 
               <button
+                id="joinRoomBtn"
                 type="submit"
                 class="inline-flex items-center justify-center gap-2 px-7 py-3.5 rounded-xl text-sm sm:text-base font-bold text-white bg-brand-800 hover:bg-brand-900 active:scale-[0.99] shadow-lg shadow-brand-900/20 transition"
               >
-                <span>Sınava Başla</span>
+                <span id="joinRoomBtnText">Odaya Katıl</span>
                 <i data-lucide="arrow-right" class="w-4 h-4"></i>
               </button>
             </div>
           </form>
+
+          <!-- HOST CREATE ROOM FORM -->
+          <div id="hostEntryPanel" class="hidden space-y-5">
+            <div>
+              <label for="hostNameInput" class="block text-sm font-semibold text-stone-800 mb-1.5">
+                Yönetici / Öğretmen Adı
+              </label>
+              <input
+                id="hostNameInput"
+                type="text"
+                value="Sınav Yöneticisi"
+                placeholder="Örn: Hocamız"
+                class="w-full px-4 py-3 rounded-xl border border-stone-300 bg-white text-stone-900 placeholder:text-stone-400 focus:outline-none focus:ring-2 focus:ring-brand-500/30 focus:border-brand-600 transition"
+              />
+            </div>
+
+            <div class="p-4 rounded-2xl bg-brand-50/70 border border-brand-100 text-xs sm:text-sm text-brand-900 leading-relaxed">
+              <strong>Nasıl çalışır?</strong> Oda açtığınızda size özel bir <strong>Oda Kodu</strong> ve <strong>Katılım Linki</strong> üretilir. Öğrenciler linke tıklayarak veya kodu girerek P2P üzerinden doğrudan size bağlanır. Her soruyu siz yönetir, herkes tamamlayınca cevabı yayınlar, açık uçlularda alkış gönderir ve bir sonraki soruya geçirirsiniz.
+            </div>
+
+            <div id="hostErrorBox" class="hidden items-center gap-2 px-4 py-3 rounded-xl bg-rose-50 border border-rose-200 text-rose-700 text-sm font-medium">
+              <i data-lucide="alert-circle" class="w-4 h-4 shrink-0"></i>
+              <span id="hostErrorText"></span>
+            </div>
+
+            <div class="flex flex-col sm:flex-row items-stretch sm:items-center justify-between gap-3">
+              <button
+                id="testApplauseBtn"
+                type="button"
+                class="inline-flex items-center justify-center gap-2 px-4 py-3 rounded-xl text-sm font-semibold text-stone-700 bg-stone-100 hover:bg-stone-200/80 border border-stone-200 transition"
+              >
+                <i data-lucide="sparkles" class="w-4 h-4 text-gold-600"></i>
+                Alkış Sesini Test Et
+              </button>
+
+              <button
+                id="createRoomBtn"
+                type="button"
+                class="inline-flex items-center justify-center gap-2 px-7 py-3.5 rounded-xl text-sm sm:text-base font-bold text-white bg-brand-800 hover:bg-brand-900 active:scale-[0.99] shadow-lg shadow-brand-900/20 transition"
+              >
+                <i data-lucide="plus-circle" class="w-5 h-5"></i>
+                <span id="createRoomBtnText">Canlı Sınav Odası Aç</span>
+              </button>
+            </div>
+          </div>
         </div>
       </div>
     </section>
 
-    <!-- SCREEN 2: EXAM INTERFACE -->
-    <section id="examScreen" class="hidden space-y-5">
+    <!-- =================================================================== -->
+    <!-- SCREEN 2: HOST LOBBY                                                -->
+    <!-- =================================================================== -->
+    <section id="hostLobbyScreen" class="hidden max-w-4xl mx-auto space-y-6 animate-fade-slide">
+      <div class="bg-white rounded-3xl shadow-xl shadow-stone-200/60 border border-stone-200/80 overflow-hidden">
+        <div class="bg-gradient-to-br from-brand-900 via-brand-800 to-brand-700 p-6 sm:p-8 text-white">
+          <div class="flex flex-col md:flex-row md:items-center justify-between gap-6">
+            <div>
+              <span id="hostPeerStatus" class="inline-flex items-center gap-2 px-3 py-1 rounded-full text-xs font-semibold bg-emerald-500/20 text-emerald-100 border border-emerald-400/30 mb-3">
+                <span class="w-2 h-2 rounded-full bg-emerald-400 animate-pulse"></span>
+                P2P Bağlantısı Aktif — Öğrenciler Katılabilir
+              </span>
+              <h2 class="text-2xl sm:text-3xl font-extrabold">Bekleme Odası (Host)</h2>
+              <p class="text-sm text-brand-100/90 mt-1">Aşağıdaki oda kodunu veya linki öğrencilerle paylaşın.</p>
+            </div>
+
+            <!-- Room Code Box -->
+            <div class="bg-white/10 backdrop-blur-md border border-white/20 rounded-2xl p-4 sm:p-5 text-center min-w-[210px]">
+              <p class="text-[11px] uppercase tracking-widest text-gold-100 font-semibold">ODA KODU</p>
+              <p id="lobbyRoomCodeDisplay" class="text-3xl sm:text-4xl font-mono font-extrabold tracking-[0.22em] text-white mt-1">------</p>
+              <div class="flex items-center justify-center gap-2 mt-3">
+                <button id="copyRoomCodeBtn" type="button" class="px-3 py-1.5 rounded-lg bg-white/15 hover:bg-white/25 text-xs font-semibold text-white transition">
+                  Kodu Kopyala
+                </button>
+                <button id="copyRoomLinkBtn" type="button" class="px-3 py-1.5 rounded-lg bg-gold-500 hover:bg-gold-600 text-xs font-bold text-stone-950 transition">
+                  Linki Kopyala
+                </button>
+              </div>
+            </div>
+          </div>
+        </div>
+
+        <div class="p-6 sm:p-8 space-y-6">
+          <div class="flex flex-wrap items-center justify-between gap-3">
+            <div class="flex items-center gap-2.5">
+              <h3 class="text-base font-bold text-stone-900">Bağlı Öğrenciler</h3>
+              <span id="lobbyStudentCountBadge" class="px-2.5 py-0.5 rounded-full text-xs font-bold bg-brand-100 text-brand-800">0 Aday</span>
+            </div>
+
+            <button
+              id="addDemoStudentsBtn"
+              type="button"
+              class="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl text-xs font-semibold bg-amber-50 hover:bg-amber-100 text-amber-800 border border-amber-200 transition"
+            >
+              <i data-lucide="user-plus" class="w-3.5 h-3.5"></i>
+              <span>Demo Aday Ekle (Tek Cihazda Test)</span>
+            </button>
+          </div>
+
+          <div id="lobbyStudentGrid" class="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 gap-3 min-h-[96px]">
+            <div class="col-span-full flex flex-col items-center justify-center py-8 text-center rounded-2xl border-2 border-dashed border-stone-200 bg-stone-50/70">
+              <i data-lucide="users" class="w-8 h-8 text-stone-300 mb-2"></i>
+              <p class="text-sm font-medium text-stone-500">Henüz bağlanan aday yok. Oda kodunu paylaşın veya test için Demo Aday ekleyin.</p>
+            </div>
+          </div>
+
+          <div class="pt-4 border-t border-stone-100 flex flex-col sm:flex-row items-stretch sm:items-center justify-between gap-3">
+            <p class="text-xs text-stone-500">
+              Sınav başladığında tüm adaylar eşzamanlı olarak 1. soruya geçecektir (40 sn/soru).
+            </p>
+            <button
+              id="hostStartExamBtn"
+              type="button"
+              class="inline-flex items-center justify-center gap-2 px-7 py-3.5 rounded-xl text-sm sm:text-base font-bold text-white bg-brand-800 hover:bg-brand-900 shadow-lg shadow-brand-900/20 transition"
+            >
+              <i data-lucide="play" class="w-4 h-4"></i>
+              <span>Sınavı Başlat (Soru 1)</span>
+            </button>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- =================================================================== -->
+    <!-- SCREEN 3: HOST LIVE CONTROL DASHBOARD                               -->
+    <!-- =================================================================== -->
+    <section id="hostDashboardScreen" class="hidden space-y-5 animate-fade-slide">
+      <!-- Live Violation Alert Banner (Appears when someone leaves tab) -->
+      <div id="hostLiveAlertBanner" class="hidden items-center justify-between gap-3 px-5 py-3.5 rounded-2xl bg-rose-600 text-white shadow-lg shadow-rose-600/25 animate-fade-slide">
+        <div class="flex items-center gap-3 min-w-0">
+          <i data-lucide="alert-octagon" class="w-5 h-5 shrink-0"></i>
+          <p id="hostLiveAlertText" class="text-sm font-bold truncate"></p>
+        </div>
+        <button id="dismissHostAlertBtn" type="button" class="px-2.5 py-1 rounded-lg bg-white/15 hover:bg-white/25 text-xs font-semibold shrink-0">
+          Kapat
+        </button>
+      </div>
+
+      <!-- Top Control Strip -->
+      <div class="bg-white rounded-2xl p-4 sm:p-5 shadow-sm border border-stone-200/80 space-y-3.5">
+        <div class="flex flex-wrap items-center justify-between gap-3">
+          <div class="flex flex-wrap items-center gap-2">
+            <span id="hostQCounter" class="px-3 py-1 rounded-full text-xs font-bold bg-brand-800 text-white">Soru 1 / 27</span>
+            <span id="hostQTypeBadge" class="px-2.5 py-1 rounded-full text-xs font-semibold bg-stone-100 text-stone-700 border border-stone-200">Açık Uçlu • Alkış Ödüllü</span>
+            <span id="hostCompletionPill" class="px-3 py-1 rounded-full text-xs font-bold bg-amber-50 text-amber-800 border border-amber-200">
+              0 / 0 Tamamladı
+            </span>
+          </div>
+
+          <div id="hostTimerBox" class="inline-flex items-center gap-2 px-3.5 py-1.5 rounded-xl bg-brand-50 border border-brand-200 text-brand-800 font-bold text-sm tabular-nums">
+            <i data-lucide="clock" class="w-4 h-4"></i>
+            <span id="hostTimerDisplay">00:40</span>
+          </div>
+        </div>
+
+        <!-- Completion Banner when 100% done -->
+        <div id="hostAllCompletedBanner" class="hidden items-center gap-2.5 px-4 py-3 rounded-xl bg-emerald-50 border border-emerald-300 text-emerald-900 text-sm font-bold">
+          <i data-lucide="check-circle-2" class="w-5 h-5 text-emerald-600 shrink-0"></i>
+          <span>Tüm adaylar bu soruyu tamamladı! Cevabı yayınlayabilirsiniz.</span>
+        </div>
+
+        <div class="w-full h-2 bg-stone-100 rounded-full overflow-hidden">
+          <div id="hostCompletionBar" class="h-full bg-emerald-500 rounded-full transition-all duration-500" style="width: 0%"></div>
+        </div>
+      </div>
+
+      <!-- 2-Column Layout -->
+      <div class="grid grid-cols-1 lg:grid-cols-3 gap-5 items-start">
+        <!-- Main Column: Question + Publish Control + Student Answers -->
+        <div class="lg:col-span-2 space-y-5">
+          <!-- Question Preview Card -->
+          <div class="bg-white rounded-3xl p-6 shadow-md border border-stone-200/80 space-y-4">
+            <div id="hostQuestionBody" class="space-y-3"></div>
+
+            <!-- Answer Key / Publish Input -->
+            <div class="pt-4 border-t border-stone-100 space-y-2.5">
+              <div class="flex items-center justify-between gap-2">
+                <label for="hostPublishAnswerInput" class="text-xs font-bold uppercase tracking-wider text-brand-800">
+                  Öğrencilere Yayınlanacak Doğru / Model Cevap
+                </label>
+                <span id="hostPublishedBadge" class="hidden px-2.5 py-0.5 rounded-full text-[11px] font-bold bg-emerald-100 text-emerald-800">
+                  Yayınlandı ✓
+                </span>
+              </div>
+              <textarea
+                id="hostPublishAnswerInput"
+                rows="2"
+                class="w-full px-3.5 py-2.5 rounded-xl border border-stone-300 bg-stone-50/60 focus:bg-white text-sm text-stone-900 focus:outline-none focus:ring-2 focus:ring-brand-500/30 focus:border-brand-600 transition"
+              ></textarea>
+
+              <div class="flex flex-wrap items-center gap-2.5 pt-1">
+                <button
+                  id="hostPublishAnswerBtn"
+                  type="button"
+                  class="flex-1 min-w-[200px] inline-flex items-center justify-center gap-2 px-5 py-3 rounded-xl text-sm font-bold text-white bg-emerald-700 hover:bg-emerald-800 shadow-md shadow-emerald-900/15 transition"
+                >
+                  <i data-lucide="megaphone" class="w-4 h-4"></i>
+                  <span>Cevabı Tüm Adaylara Yayınla</span>
+                </button>
+
+                <button
+                  id="hostNextQuestionBtn"
+                  type="button"
+                  disabled
+                  class="flex-1 min-w-[200px] inline-flex items-center justify-center gap-2 px-5 py-3 rounded-xl text-sm font-bold text-white bg-brand-800 hover:bg-brand-900 disabled:opacity-45 disabled:cursor-not-allowed shadow-md transition"
+                >
+                  <span id="hostNextBtnLabel">Sonraki Soruya Geç</span>
+                  <i data-lucide="chevron-right" class="w-4 h-4"></i>
+                </button>
+              </div>
+            </div>
+          </div>
+
+          <!-- Student Submissions for Current Question -->
+          <div class="bg-white rounded-3xl p-6 shadow-md border border-stone-200/80 space-y-4">
+            <div class="flex items-center justify-between gap-2">
+              <h3 class="text-base font-bold text-stone-900">Aday Cevapları</h3>
+              <span id="hostApplauseHint" class="text-xs font-medium text-stone-500">Doğru açık uçlu cevaplara alkış gönderin 👏</span>
+            </div>
+            <div id="hostSubmissionsList" class="space-y-3"></div>
+          </div>
+        </div>
+
+        <!-- Side Column: Live Tab-Leave Security Report + Scoreboard Snapshot -->
+        <div class="space-y-5">
+          <!-- Tab-Leave / Violation Panel -->
+          <div class="bg-white rounded-3xl p-5 shadow-md border border-stone-200/80 space-y-3.5">
+            <div class="flex items-center justify-between gap-2">
+              <div class="flex items-center gap-2">
+                <i data-lucide="shield-alert" class="w-4 h-4 text-rose-600"></i>
+                <h3 class="text-sm font-bold text-stone-900">Tarayıcıdan Ayrılanlar</h3>
+              </div>
+              <span id="hostTotalViolationsBadge" class="px-2 py-0.5 rounded-full text-xs font-bold bg-stone-100 text-stone-700">0</span>
+            </div>
+            <div id="hostViolationFeed" class="space-y-2 max-h-72 overflow-y-auto pr-1 text-xs">
+              <p class="text-stone-500 py-2">Henüz tarayıcıdan ayrılan aday olmadı.</p>
+            </div>
+          </div>
+
+          <!-- Live Test Scoreboard -->
+          <div class="bg-white rounded-3xl p-5 shadow-md border border-stone-200/80 space-y-3.5">
+            <div class="flex items-center justify-between gap-2">
+              <div class="flex items-center gap-2">
+                <i data-lucide="trophy" class="w-4 h-4 text-gold-600"></i>
+                <h3 class="text-sm font-bold text-stone-900">Anlık Test Puanları</h3>
+              </div>
+              <span class="text-[11px] font-semibold text-stone-500">5 Puan / Test</span>
+            </div>
+            <div id="hostLiveScoreboard" class="space-y-2 text-xs"></div>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- =================================================================== -->
+    <!-- SCREEN 4: STUDENT WAITING LOBBY                                     -->
+    <!-- =================================================================== -->
+    <section id="studentLobbyScreen" class="hidden max-w-xl mx-auto animate-fade-slide">
+      <div class="bg-white rounded-3xl shadow-xl border border-stone-200/80 p-8 text-center space-y-5">
+        <div class="w-16 h-16 mx-auto rounded-2xl bg-brand-50 text-brand-700 flex items-center justify-center">
+          <i data-lucide="hourglass" class="w-8 h-8 animate-pulse"></i>
+        </div>
+        <div>
+          <span class="inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-xs font-bold bg-emerald-50 text-emerald-700 border border-emerald-200">
+            <span class="w-2 h-2 rounded-full bg-emerald-500"></span>
+            Odaya Bağlandınız
+          </span>
+          <h2 id="studentLobbyName" class="text-2xl font-extrabold text-stone-900 mt-3"></h2>
+          <p class="text-sm text-stone-600 mt-1.5">
+            Yöneticinin sınavı başlatması bekleniyor. Lütfen bu sekmede kalın.
+          </p>
+        </div>
+        <div class="p-4 rounded-2xl bg-stone-50 border border-stone-200 flex items-center justify-around text-sm">
+          <div>
+            <p class="text-xs text-stone-500">Oda Kodu</p>
+            <p id="studentLobbyRoom" class="font-mono font-extrabold text-brand-800 tracking-widest mt-0.5">------</p>
+          </div>
+          <div class="h-8 w-px bg-stone-200"></div>
+          <div>
+            <p class="text-xs text-stone-500">Odadaki Aday</p>
+            <p id="studentLobbyCount" class="font-extrabold text-stone-900 mt-0.5">1</p>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- =================================================================== -->
+    <!-- SCREEN 5: STUDENT ACTIVE EXAM SCREEN                                -->
+    <!-- =================================================================== -->
+    <section id="examScreen" class="hidden max-w-3xl mx-auto space-y-5">
       <!-- Progress & Timer Bar -->
       <div class="bg-white rounded-2xl p-4 sm:p-5 shadow-sm border border-stone-200/80 space-y-3.5">
         <div class="flex flex-wrap items-center justify-between gap-3">
-          <div class="flex items-center gap-2.5">
+          <div class="flex items-center gap-2">
             <span id="questionCounterBadge" class="inline-flex items-center px-3 py-1 rounded-full text-xs font-bold bg-brand-800 text-white">
               Soru 1 / 27
             </span>
@@ -286,19 +583,16 @@
             </span>
           </div>
 
-          <!-- Countdown Timer -->
           <div id="timerBox" class="inline-flex items-center gap-2 px-3.5 py-1.5 rounded-xl bg-brand-50 border border-brand-200 text-brand-800 font-bold text-sm tabular-nums transition-colors">
             <i data-lucide="clock" class="w-4 h-4"></i>
-            <span id="timerDisplay">01:00</span>
+            <span id="timerDisplay">00:40</span>
           </div>
         </div>
 
-        <!-- Exam Progress Bar -->
         <div class="space-y-1.5">
           <div class="w-full h-2 bg-stone-100 rounded-full overflow-hidden">
             <div id="examProgressBar" class="h-full bg-brand-600 rounded-full transition-all duration-500" style="width: 3.7%"></div>
           </div>
-          <!-- Per-Question Timer Bar -->
           <div class="w-full h-1 bg-stone-100 rounded-full overflow-hidden">
             <div id="timerProgressBar" class="h-full bg-gold-500 rounded-full transition-all duration-1000 ease-linear" style="width: 100%"></div>
           </div>
@@ -307,126 +601,139 @@
 
       <!-- Question Card -->
       <div id="questionCard" class="bg-white rounded-3xl shadow-xl shadow-stone-200/50 border border-stone-200/80 p-6 sm:p-8 space-y-6 animate-fade-slide">
-        <!-- Question Content -->
         <div id="questionBody" class="space-y-4"></div>
 
-        <!-- Answer Input Area -->
         <div id="answerArea" class="pt-1"></div>
 
         <!-- Validation Error -->
         <div id="answerErrorBox" class="hidden items-center gap-2 px-4 py-3 rounded-xl bg-rose-50 border border-rose-200 text-rose-700 text-sm font-medium">
           <i data-lucide="alert-triangle" class="w-4 h-4 shrink-0"></i>
-          <span id="answerErrorText">Bu soruyu boş bırakamazsınız. Lütfen cevabınızı yazın veya seçin.</span>
+          <span id="answerErrorText">Bu soruyu boş bırakamazsınız.</span>
         </div>
 
-        <!-- Action Footer (No Back Button) -->
-        <div class="pt-4 border-t border-stone-100 flex flex-col sm:flex-row items-stretch sm:items-center justify-between gap-3">
+        <!-- Waiting For Host After Submitting -->
+        <div id="studentWaitingAnswerBox" class="hidden p-4 rounded-2xl bg-brand-50 border border-brand-200 text-brand-900 space-y-1.5">
+          <div class="flex items-center gap-2 font-bold text-sm">
+            <i data-lucide="check-circle-2" class="w-5 h-5 text-brand-600"></i>
+            <span>Cevabınız gönderildi!</span>
+          </div>
+          <p class="text-xs sm:text-sm text-brand-800/85">
+            Diğer adayların tamamlaması ve yöneticinin cevabı yayınlaması bekleniyor...
+          </p>
+        </div>
+
+        <!-- Published Answer Reveal Card -->
+        <div id="studentRevealCard" class="hidden p-5 rounded-2xl bg-emerald-50 border-2 border-emerald-400 space-y-3 animate-fade-slide">
+          <div class="flex flex-wrap items-center justify-between gap-2">
+            <span class="inline-flex items-center gap-1.5 text-xs font-extrabold uppercase tracking-wider text-emerald-800">
+              <i data-lucide="megaphone" class="w-4 h-4"></i>
+              Yönetici Cevabı Yayınladı
+            </span>
+            <span id="studentRevealScoreBadge" class="px-2.5 py-0.5 rounded-full text-xs font-bold bg-emerald-700 text-white"></span>
+          </div>
+          <p id="studentRevealAnswerText" class="text-sm sm:text-base font-bold text-stone-900 leading-relaxed"></p>
+          <p class="text-xs text-emerald-800/90 flex items-center gap-1.5">
+            <i data-lucide="loader-2" class="w-3.5 h-3.5 animate-spin"></i>
+            Yöneticinin sonraki soruya geçirmesi bekleniyor...
+          </p>
+        </div>
+
+        <!-- Footer -->
+        <div id="studentActionFooter" class="pt-4 border-t border-stone-100 flex flex-col sm:flex-row items-stretch sm:items-center justify-between gap-3">
           <div class="flex items-center gap-2 text-xs text-stone-500">
             <i data-lucide="lock" class="w-3.5 h-3.5 text-stone-400"></i>
-            <span>Önceki soruya dönüş kapalıdır • <strong id="studentNameLabel" class="text-stone-700"></strong></span>
+            <span>Geri dönüş kapalı • <strong id="studentNameLabel" class="text-stone-700"></strong></span>
           </div>
 
           <button
             id="nextQuestionBtn"
             type="button"
-            class="inline-flex items-center justify-center gap-2 px-6 py-3.5 rounded-xl text-sm sm:text-base font-bold text-white bg-brand-800 hover:bg-brand-900 active:scale-[0.99] shadow-md shadow-brand-900/15 transition"
+            class="inline-flex items-center justify-center gap-2 px-7 py-3.5 rounded-xl text-sm sm:text-base font-bold text-white bg-brand-800 hover:bg-brand-900 active:scale-[0.99] shadow-md shadow-brand-900/15 transition"
           >
-            <span id="nextBtnText">Sonraki Soru</span>
-            <i data-lucide="chevron-right" class="w-4 h-4"></i>
+            <i data-lucide="check" class="w-4 h-4"></i>
+            <span id="nextBtnText">Tamam (Cevabı Gönder)</span>
           </button>
         </div>
       </div>
     </section>
 
-    <!-- SCREEN 3: COMPLETION & REPORT -->
-    <section id="resultScreen" class="hidden space-y-6 animate-fade-slide">
-      <!-- Summary Hero -->
+    <!-- =================================================================== -->
+    <!-- SCREEN 6: FINAL RESULTS (BOTH HOST & STUDENT)                       -->
+    <!-- =================================================================== -->
+    <section id="resultScreen" class="hidden max-w-4xl mx-auto space-y-6 animate-fade-slide">
       <div class="bg-white rounded-3xl shadow-xl shadow-stone-200/60 border border-stone-200/80 overflow-hidden print-card">
         <div class="bg-gradient-to-br from-brand-900 via-brand-800 to-brand-700 px-6 sm:px-8 py-8 text-white">
           <div class="flex flex-wrap items-center justify-between gap-4">
             <div>
               <span class="inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-xs font-semibold bg-white/15 text-gold-100 mb-3">
-                <i data-lucide="check-circle" class="w-3.5 h-3.5 text-gold-400"></i>
-                Sınav Tamamlandı
+                <i data-lucide="award" class="w-3.5 h-3.5 text-gold-400"></i>
+                Sınav Tamamlandı — Sonuç Panosu
               </span>
-              <h2 id="resultStudentName" class="text-2xl sm:text-3xl font-extrabold tracking-tight"></h2>
+              <h2 id="resultTitleName" class="text-2xl sm:text-3xl font-extrabold tracking-tight"></h2>
               <p id="resultTimestamp" class="text-sm text-brand-100/85 mt-1"></p>
             </div>
-            <div class="w-14 h-14 rounded-2xl bg-white/10 border border-white/15 flex items-center justify-center text-gold-400">
-              <i data-lucide="award" class="w-8 h-8"></i>
+            <div id="resultScorePill" class="px-5 py-3 rounded-2xl bg-white/10 border border-white/20 text-center">
+              <p class="text-[11px] uppercase tracking-wider text-gold-100 font-semibold">Test Puanı</p>
+              <p id="resultHeroScore" class="text-3xl font-extrabold text-white mt-0.5">0 / 35</p>
             </div>
           </div>
         </div>
 
-        <!-- Stats Row -->
-        <div class="p-6 sm:p-8 space-y-6">
-          <div class="grid grid-cols-2 sm:grid-cols-4 gap-3.5">
-            <div class="p-4 rounded-2xl bg-stone-50 border border-stone-200/70">
-              <p class="text-xs font-medium text-stone-500">Cevaplanan</p>
-              <p id="statAnswered" class="text-2xl font-extrabold text-brand-800 mt-1">0 / 27</p>
-            </div>
-            <div class="p-4 rounded-2xl bg-stone-50 border border-stone-200/70">
-              <p class="text-xs font-medium text-stone-500">Süresi Dolan</p>
-              <p id="statTimedOut" class="text-2xl font-extrabold text-amber-600 mt-1">0</p>
-            </div>
-            <div class="p-4 rounded-2xl bg-stone-50 border border-stone-200/70">
-              <p class="text-xs font-medium text-stone-500">Toplam Süre</p>
-              <p id="statDuration" class="text-2xl font-extrabold text-stone-900 mt-1">00:00</p>
-            </div>
-            <div class="p-4 rounded-2xl bg-stone-50 border border-stone-200/70">
-              <p class="text-xs font-medium text-stone-500">Sekme İhlali</p>
-              <p id="statViolations" class="text-2xl font-extrabold text-rose-600 mt-1">0</p>
-            </div>
-          </div>
-
-          <!-- Action Buttons -->
+        <div class="p-6 sm:p-8 space-y-7">
+          <!-- Export Controls -->
           <div class="flex flex-wrap items-center gap-2.5 no-print">
-            <button
-              id="copyResultsBtn"
-              type="button"
-              class="inline-flex items-center gap-2 px-4 py-2.5 rounded-xl text-sm font-semibold bg-brand-800 text-white hover:bg-brand-900 transition"
-            >
+            <button id="copyResultsBtn" type="button" class="inline-flex items-center gap-2 px-4 py-2.5 rounded-xl text-sm font-semibold bg-brand-800 text-white hover:bg-brand-900 transition">
               <i data-lucide="copy" class="w-4 h-4"></i>
-              <span>Sonuçları Kopyala</span>
+              <span>Raporu Kopyala</span>
             </button>
-            <button
-              id="downloadTxtBtn"
-              type="button"
-              class="inline-flex items-center gap-2 px-4 py-2.5 rounded-xl text-sm font-semibold bg-stone-100 text-stone-800 hover:bg-stone-200 border border-stone-200 transition"
-            >
+            <button id="downloadTxtBtn" type="button" class="inline-flex items-center gap-2 px-4 py-2.5 rounded-xl text-sm font-semibold bg-stone-100 text-stone-800 hover:bg-stone-200 border border-stone-200 transition">
               <i data-lucide="file-text" class="w-4 h-4"></i>
               <span>Rapor İndir (.TXT)</span>
             </button>
-            <button
-              id="downloadJsonBtn"
-              type="button"
-              class="inline-flex items-center gap-2 px-4 py-2.5 rounded-xl text-sm font-semibold bg-stone-100 text-stone-800 hover:bg-stone-200 border border-stone-200 transition"
-            >
+            <button id="downloadJsonBtn" type="button" class="inline-flex items-center gap-2 px-4 py-2.5 rounded-xl text-sm font-semibold bg-stone-100 text-stone-800 hover:bg-stone-200 border border-stone-200 transition">
               <i data-lucide="download" class="w-4 h-4"></i>
               <span>JSON İndir</span>
             </button>
-            <button
-              id="printReportBtn"
-              type="button"
-              class="inline-flex items-center gap-2 px-4 py-2.5 rounded-xl text-sm font-semibold bg-stone-100 text-stone-800 hover:bg-stone-200 border border-stone-200 transition"
-            >
+            <button id="printReportBtn" type="button" class="inline-flex items-center gap-2 px-4 py-2.5 rounded-xl text-sm font-semibold bg-stone-100 text-stone-800 hover:bg-stone-200 border border-stone-200 transition">
               <i data-lucide="printer" class="w-4 h-4"></i>
               <span>Yazdır / PDF</span>
             </button>
           </div>
 
-          <!-- Security Log -->
-          <div id="violationReportCard" class="rounded-2xl border border-stone-200 p-4 sm:p-5 bg-stone-50/70">
-            <div class="flex items-center gap-2 mb-2.5">
-              <i data-lucide="shield-check" id="violationReportIcon" class="w-4 h-4 text-emerald-600"></i>
-              <h3 class="text-sm font-bold text-stone-900">Güvenlik ve Sekme Takip Kaydı</h3>
+          <!-- Leaderboard Table (Visible to both Host and Students) -->
+          <div class="space-y-3">
+            <div class="flex items-center justify-between gap-2">
+              <h3 class="text-base font-bold text-stone-900">Test Puanları Sıralaması (Her Test 5 Puan • Maks. 35 Puan)</h3>
+              <span class="text-xs text-stone-500">Açık uçlu sorular puanlamaya dahil değildir</span>
+            </div>
+            <div class="overflow-x-auto rounded-2xl border border-stone-200">
+              <table class="w-full text-left text-sm">
+                <thead class="bg-stone-50 text-stone-600 text-xs uppercase">
+                  <tr>
+                    <th class="px-4 py-3 font-bold">#</th>
+                    <th class="px-4 py-3 font-bold">Ad Soyad</th>
+                    <th class="px-4 py-3 font-bold">Test Puanı</th>
+                    <th class="px-4 py-3 font-bold">Alkış 👏</th>
+                    <th class="px-4 py-3 font-bold">Sekme İhlali</th>
+                  </tr>
+                </thead>
+                <tbody id="finalLeaderboardBody" class="divide-y divide-stone-100 bg-white"></tbody>
+              </table>
+            </div>
+          </div>
+
+          <!-- Security / Tab-Leave Summary -->
+          <div class="rounded-2xl border border-stone-200 p-5 bg-stone-50/70 space-y-2.5">
+            <div class="flex items-center gap-2">
+              <i id="violationReportIcon" data-lucide="shield-check" class="w-4 h-4 text-emerald-600"></i>
+              <h3 class="text-sm font-bold text-stone-900">Tarayıcıdan Ayrılma (Güvenlik) Raporu</h3>
             </div>
             <div id="violationReportList" class="text-xs text-stone-600 space-y-1.5"></div>
           </div>
 
-          <!-- Full Answers Breakdown -->
-          <div class="space-y-3">
-            <h3 class="text-base font-bold text-stone-900">Verilen Cevaplar (27 Soru)</h3>
+          <!-- Personal Answers Breakdown (Student view) -->
+          <div id="studentFinalAnswersSection" class="hidden space-y-3">
+            <h3 class="text-base font-bold text-stone-900">Cevaplarınız (27 Soru)</h3>
             <div id="answersReviewList" class="space-y-3"></div>
           </div>
         </div>
@@ -435,7 +742,7 @@
 
   </main>
 
-  <!-- TAB LEAVE / ANTI-CHEAT WARNING MODAL -->
+  <!-- TAB LEAVE WARNING MODAL (STUDENT) -->
   <div id="warningModal" class="fixed inset-0 z-50 hidden items-center justify-center p-4 bg-stone-950/75 backdrop-blur-sm no-print">
     <div class="bg-white rounded-3xl max-w-md w-full p-6 sm:p-7 shadow-2xl border-2 border-rose-500 animate-fade-slide space-y-5">
       <div class="flex items-start gap-4">
@@ -443,15 +750,15 @@
           <i data-lucide="alert-octagon" class="w-7 h-7"></i>
         </div>
         <div>
-          <h3 class="text-lg font-extrabold text-stone-900">Sınav Ekranından Ayrıldınız!</h3>
+          <h3 class="text-lg font-extrabold text-stone-900">Tarayıcıdan Ayrıldınız!</h3>
           <p class="text-sm text-stone-600 mt-1 leading-relaxed">
-            Sınav sırasında başka bir sekmeye veya uygulamaya geçmek yasaktır. Bu hareket güvenlik günlüğüne kaydedildi.
+            Sınav sırasında başka sekmeye veya uygulamaya geçmek yasaktır. Bu ihlal anında <strong>yönetici ekranına</strong> bildirildi.
           </p>
         </div>
       </div>
 
       <div class="p-3.5 rounded-2xl bg-rose-50 border border-rose-200 flex items-center justify-between text-sm">
-        <span class="font-medium text-rose-800">Toplam İhlal Sayısı</span>
+        <span class="font-medium text-rose-800">Toplam İhlal Sayınız</span>
         <span id="modalViolationCount" class="px-2.5 py-0.5 rounded-lg bg-rose-600 text-white font-bold">1</span>
       </div>
 
@@ -465,134 +772,182 @@
     </div>
   </div>
 
-  <!-- TOAST NOTIFICATION -->
+  <!-- APPLAUSE CELEBRATION OVERLAY -->
+  <div id="applauseOverlay" class="fixed inset-0 z-50 hidden items-center justify-center p-4 bg-brand-950/60 backdrop-blur-sm no-print pointer-events-none">
+    <div class="bg-white rounded-3xl max-w-sm w-full p-7 text-center shadow-2xl border-2 border-gold-400 animate-fade-slide space-y-3">
+      <div class="text-6xl animate-clap">👏</div>
+      <span class="inline-block px-3 py-1 rounded-full text-xs font-extrabold uppercase tracking-wider bg-gold-100 text-gold-600">
+        Harika Cevap!
+      </span>
+      <h3 id="applauseTargetName" class="text-xl font-extrabold text-stone-900"></h3>
+      <p class="text-sm text-stone-600">Açık uçlu soruya verdiğiniz doğru cevap için alkış kazandınız!</p>
+    </div>
+  </div>
+
+  <!-- TOAST CONTAINER -->
   <div id="toastContainer" class="fixed bottom-5 right-5 z-50 pointer-events-none no-print"></div>
 
   <script>
     // =========================================================================
-    // 1. EXAM QUESTIONS DATA (27 Questions from Uploaded Exam Paper)
+    // 1. EXAM QUESTIONS (27 Questions • 40 Seconds Each • 7 Tests x 5 pts = 35)
     // =========================================================================
+    const QUESTION_TIME_LIMIT = 40;
+    const TEST_POINTS = 5;
+
     const QUESTIONS = [
       {
         id: 1,
         type: 'short-text',
-        timeLimit: 45,
+        isTest: false,
+        timeLimit: QUESTION_TIME_LIMIT,
         text: 'Fatiha ne demek, kelime anlamını soruyorum, tek kelime tek cevap:',
-        placeholder: 'Tek kelime cevabınızı yazın...'
+        placeholder: 'Tek kelime cevabınızı yazın...',
+        modelAnswer: 'Açan / Başlangıç / Açılış.'
       },
       {
         id: 2,
         type: 'long-text',
-        timeLimit: 90,
+        isTest: false,
+        timeLimit: QUESTION_TIME_LIMIT,
         arabicTop: 'اِهْدِنَا الصِّرَاطَ الْمُسْتَقِيمَ',
         text: '“Bizi dosdoğru yola ilet.” Arapça’da yol anlamına gelen pek çok kelime var. Ama Allah, bunlar arasından الصِّرَاطَ / sırât kelimesini seçmiş. Neden? Bana sorarsan bu tesadüf olamaz, Allah hiçbir kelimeyi rastgele tercih etmez:',
-        placeholder: 'Düşüncenizi ve açıklamanızı buraya yazın...'
+        placeholder: 'Açıklamanızı yazın...',
+        modelAnswer: 'Sırât; geniş, apaçık, yürüyeni hedefe ulaştıran ve başka sapakları olmayan dosdoğru ana yol/cadde anlamına gelir.'
       },
       {
         id: 3,
         type: 'short-text',
-        timeLimit: 45,
+        isTest: false,
+        timeLimit: QUESTION_TIME_LIMIT,
         text: 'İçinde bulunduğumuz caminin tam adını yazar mısın:',
-        placeholder: 'Caminin tam adını yazın...'
+        placeholder: 'Caminin tam adını yazın...',
+        modelAnswer: 'İçinde bulunduğumuz caminin tam adı (Yönetici yayınlamadan önce düzenleyebilir).'
       },
       {
         id: 4,
         type: 'long-text',
-        timeLimit: 75,
+        isTest: false,
+        timeLimit: QUESTION_TIME_LIMIT,
         text: 'Fatiha suresinde, yalnızlık hissini gideren, birlik beraberlik duygusu veren, aciz kaldığımızda yardım edecek bir kapının varlığını gösteren ayet hangisi sence, ister Arapça ister Türkçe yaz, yap şovunu:',
-        placeholder: 'İlgili ayeti Arapça veya Türkçe olarak yazın...'
+        placeholder: 'İlgili ayeti yazın...',
+        modelAnswer: 'İyyâke na’büdü ve iyyâke nestaîn — “Yalnız sana ibadet eder ve yalnız senden yardım dileriz.” (“Biz” vurgusu birlik verir.)'
       },
       {
         id: 5,
         type: 'long-text',
-        timeLimit: 90,
+        isTest: false,
+        timeLimit: QUESTION_TIME_LIMIT,
         arabicTop: 'اَلْحَمْدُ لِلّٰهِ رَبِّ الْعَالَم۪ينَ',
         text: 'Fatiha suresine اَلْحَمْدُ لِلّٰهِ رَبِّ الْعَالَم۪ينَ diyerek başlıyoruz. Ayet, “Alemlerin Rabbi Allah’a hamdolsun” diyor, “Allah’a şükür” demiyor. Neden? Hamd ile şükür arasındaki farkı yazıver kanka hadi:',
-        placeholder: 'Hamd ile şükür arasındaki farkı açıklayın...'
+        placeholder: 'Hamd ile şükür arasındaki farkı yazın...',
+        modelAnswer: 'Hamd yalnızca Allah’a yapılır ve nimet olsun olmasın her hâlde övgüdür; şükür ise bir nimete karşılık teşekkürdür.'
       },
       {
         id: 6,
         type: 'long-text',
-        timeLimit: 90,
+        isTest: false,
+        timeLimit: QUESTION_TIME_LIMIT,
         arabicTop: 'صِرَاطَ الَّذِينَ أَنْعَمْتَ عَلَيْهِمْ غَيْرِ الْمَغْضُوبِ عَلَيْهِمْ وَلَا الضَّالِّينَ',
         text: 'Ayet meali şöyle: “Kendilerine nimet verdiğin kimselerin yoluna ilet.” Nisa suresi 69. ayette Allah bu nimet verdiği kimseleri dört grupta anlatıyor:',
         arabicMiddle: 'وَمَنْ يُطِعِ اللّٰهَ وَالرَّسُولَ فَاُولٰٓئِكَ مَعَ الَّذ۪ينَ اَنْعَمَ اللّٰهُ عَلَيْهِمْ مِنَ النَّبِيّ۪نَ وَالصِّدّ۪يق۪ينَ وَالشُّهَدَٓاءِ وَالصَّالِح۪ينَۚ وَحَسُنَ اُولٰٓئِكَ رَف۪يقًا',
         textAfter: 'Ayeti, bir başka ayetle tefsir etmiş oluyoruz böylece. Çünkü Kur’an’ın ilk müfessiri yine Kur’an’ın kendisidir. Peki kim o nimet verilen dört grup:',
-        placeholder: 'Nimet verilen dört grubu yazın...'
+        placeholder: 'Nimet verilen dört grubu yazın...',
+        modelAnswer: 'Peygamberler (Nebîler), Sıddîklar, Şehitler ve Salihler.'
       },
       {
         id: 7,
         type: 'short-text',
-        timeLimit: 45,
+        isTest: false,
+        timeLimit: QUESTION_TIME_LIMIT,
         text: '“De ki” ile başlayan kaç sure öğrendik bugüne kadar, hatırlıyor musun?',
-        placeholder: 'Sayıyı (ve isterseniz sure isimlerini) yazın...'
+        placeholder: 'Sayısını (ve isterseniz adlarını) yazın...',
+        modelAnswer: '4 sure (Kâfirûn, İhlas, Felak, Nas; Kur’an genelinde Cin suresi ile birlikte 5 sure).'
       },
       {
         id: 8,
         type: 'long-text',
-        timeLimit: 75,
+        isTest: false,
+        timeLimit: QUESTION_TIME_LIMIT,
         text: 'Yeminle başlayan kaç sure öğrendik, isimlerini yazabildiğin kadar yaz.',
-        placeholder: 'Sayısını ve hatırladığınız sure isimlerini yazın...'
+        placeholder: 'Sure isimlerini yazın...',
+        modelAnswer: 'Asr, Tin, Duha, Âdiyât (ayrıca Fecr, Şems, Leyl vb.).'
       },
       {
         id: 9,
         type: 'single-choice',
-        timeLimit: 60,
+        isTest: true,
+        points: TEST_POINTS,
+        timeLimit: QUESTION_TIME_LIMIT,
         text: 'Nas suresinde kaç kez النَّاس / nas / insanlar kelimesi geçer?',
         options: [
           { label: 'A', value: '2.2:2+1' },
-          { label: 'B', value: '(Boş şık — B)' },
+          { label: 'B', value: '12:3+2' },
           { label: 'C', value: '138:6-18' },
-          { label: 'D', value: '(Boş şık — D)' }
-        ]
+          { label: 'D', value: '3.3-2' }
+        ],
+        correctAnswer: 'C) 138:6-18',
+        modelAnswer: 'C) 138:6-18 (İşlemin sonucu 23 - 18 = 5; Nas suresinde en-nâs kelimesi 5 kez geçer.)'
       },
       {
         id: 10,
         type: 'short-text',
-        timeLimit: 90,
+        isTest: false,
+        timeLimit: QUESTION_TIME_LIMIT,
         text: 'Kuzey Efe’nin cebinde 450 lira var. BİM’e gitti, Akevler şubesine. Kırmızı etiketleri takip etti, indirime giren Dost tam yağlı peynirden aldı, 1000 gr. Ödemeyi yaptı, marketten çıktı, cebinde Nasr suresinin Kur’an’daki sure sırası kadar parası kaldığını gördü. Kuzey Efe Dost peynire kaç lira ödedi?',
-        placeholder: 'Ödediği tutarı (TL) yazın...'
+        placeholder: 'Ödediği tutarı (TL) yazın...',
+        modelAnswer: '340 TL (Nasr suresi 110. suredir: 450 - 110 = 340 TL).'
       },
       {
         id: 11,
         type: 'short-text',
-        timeLimit: 45,
+        isTest: false,
+        timeLimit: QUESTION_TIME_LIMIT,
         text: 'Muavvizeteyn ne demek, kelime anlamını soruyorum:',
-        placeholder: 'Kelime anlamını yazın...'
+        placeholder: 'Kelime anlamını yazın...',
+        modelAnswer: 'Sığınılan iki sure / İki koruyucu sure.'
       },
       {
         id: 12,
         type: 'short-text',
-        timeLimit: 45,
+        isTest: false,
+        timeLimit: QUESTION_TIME_LIMIT,
         text: 'Muavvizeteyn sureleri hangileri, yazıver hadi yakışıklı:',
-        placeholder: 'İki surenin adını yazın...'
+        placeholder: 'İki surenin adını yazın...',
+        modelAnswer: 'Felak ve Nas sureleri.'
       },
       {
         id: 13,
         type: 'long-text',
-        timeLimit: 60,
+        isTest: false,
+        timeLimit: QUESTION_TIME_LIMIT,
         text: 'İhlas suresinde geçen “Samed” ismi, Allah’ın hangi özelliğini ifade ediyor?',
-        placeholder: 'Samed isminin anlamını yazın...'
+        placeholder: 'Samed isminin anlamını yazın...',
+        modelAnswer: 'Hiçbir şeye muhtaç olmayan, her şeyin kendisine muhtaç olduğu.'
       },
       {
         id: 14,
         type: 'short-text',
-        timeLimit: 35,
+        isTest: false,
+        timeLimit: QUESTION_TIME_LIMIT,
         text: 'Fatiha suresi kaç ayet biliyor musun?',
-        placeholder: 'Ayet sayısını yazın...'
+        placeholder: 'Ayet sayısını yazın...',
+        modelAnswer: '7 ayet.'
       },
       {
         id: 15,
         type: 'long-text',
-        timeLimit: 60,
+        isTest: false,
+        timeLimit: QUESTION_TIME_LIMIT,
         text: 'İmam yukarıda camide mihrapta namaz kıldırırken sağ tarafında, duvarda asılı siyah bir çerçeve var. Dikkatini çekti mi hiç? O ne?',
-        placeholder: 'Cevabınızı yazın...'
+        placeholder: 'Cevabınızı yazın...',
+        modelAnswer: 'Mihrabın sağındaki siyah çerçeve (Yönetici yayınlamadan önce düzenleyebilir).'
       },
       {
         id: 16,
         type: 'single-choice',
-        timeLimit: 45,
-        arabicInline: 'طَيْرًا اَبَاب۪يلَ',
+        isTest: true,
+        points: TEST_POINTS,
+        timeLimit: QUESTION_TIME_LIMIT,
         text: 'Fil (elephant) suresinde geçen طَيْرًا اَبَاب۪يلَ hangi kuşlardır?',
         options: [
           { label: 'A', value: 'Cennet papağanı' },
@@ -602,59 +957,77 @@
           { label: 'E', value: 'Denizli horozu' },
           { label: 'F', value: 'Hiçbiri' },
           { label: 'G', value: 'Hepsi' }
-        ]
+        ],
+        correctAnswer: 'C) Ebabil kuşları',
+        modelAnswer: 'C) Ebabil kuşları (Sürüler halinde gelen kuşlar).'
       },
       {
         id: 17,
         type: 'short-text',
-        timeLimit: 45,
+        isTest: false,
+        timeLimit: QUESTION_TIME_LIMIT,
         text: 'Daraldın, bunaldın, teselli suresini, terapi suresini okuyup rahatlamak istiyorsun. Allah Resûlü de bu sure ile ferahlamıştı. Hangi sure?',
-        placeholder: 'Surenin adını yazın...'
+        placeholder: 'Surenin adını yazın...',
+        modelAnswer: 'İnşirah suresi (ve Duha suresi).'
       },
       {
         id: 18,
         type: 'long-text',
-        timeLimit: 90,
+        isTest: false,
+        timeLimit: QUESTION_TIME_LIMIT,
         text: 'Namazlarda en çok okuduğumuz surelerden biri Kevser suresi ve Kur’an’ın en kısa suresi. Üç ayet. Anlamını yazabilir misin?',
-        placeholder: 'Kevser suresinin anlamını (mealini) yazın...'
+        placeholder: 'Kevser suresinin anlamını yazın...',
+        modelAnswer: 'Şüphesiz biz sana Kevser’i verdik. O halde Rabbin için namaz kıl ve kurban kes. Doğrusu sana buğzeden soyu kesik olanın ta kendisidir.'
       },
       {
         id: 19,
         type: 'short-text',
-        timeLimit: 35,
+        isTest: false,
+        timeLimit: QUESTION_TIME_LIMIT,
         text: 'Deprem suresini hatırlıyor musun?',
-        placeholder: 'Surenin adını yazın...'
+        placeholder: 'Surenin adını yazın...',
+        modelAnswer: 'Zilzal suresi.'
       },
       {
         id: 20,
         type: 'short-text',
-        timeLimit: 50,
+        isTest: false,
+        timeLimit: QUESTION_TIME_LIMIT,
         text: 'Öğrendiğimiz sureler içinde en çok yemin ifadesi geçen _______ suresinde Allah, beş kez yemin ettikten sonra insanın nankör olduğunu söylüyor. Hatırlayabildin mi?',
-        placeholder: 'Boşluğa gelecek surenin adını yazın...'
+        placeholder: 'Surenin adını yazın...',
+        modelAnswer: 'Âdiyât suresi.'
       },
       {
         id: 21,
         type: 'short-text',
-        timeLimit: 50,
+        isTest: false,
+        timeLimit: QUESTION_TIME_LIMIT,
         text: 'İçinde büyük oranda benzer ayetlerin yer aldığı sure, imamlar bile okumaktan çekinir namazlarda?',
-        placeholder: 'Surenin adını yazın...'
+        placeholder: 'Surenin adını yazın...',
+        modelAnswer: 'Kâfirûn suresi.'
       },
       {
         id: 22,
         type: 'single-choice',
-        timeLimit: 45,
+        isTest: true,
+        points: TEST_POINTS,
+        timeLimit: QUESTION_TIME_LIMIT,
         text: 'Kur’an-ı Kerim’de “Sizin dininiz size, benim dinim de banadır” ayetinin geçtiği surenin son kelimesi, Türkçe’de ne anlama gelir?',
         options: [
           { label: 'A', value: 'Hesap günü' },
           { label: 'B', value: 'Kafirler' },
           { label: 'C', value: 'Cennet' },
           { label: 'D', value: 'İbadet' }
-        ]
+        ],
+        correctAnswer: 'D) İbadet',
+        modelAnswer: 'D) İbadet (Kâfirûn suresinin son kelimesi “dîn” olup din/ibadet anlamına gelir).'
       },
       {
         id: 23,
         type: 'single-choice',
-        timeLimit: 50,
+        isTest: true,
+        points: TEST_POINTS,
+        timeLimit: QUESTION_TIME_LIMIT,
         text: 'Öğrendiğimiz sureler içinde sadece bir tanesinde secde ayeti var. Hangisi?',
         options: [
           { label: 'A', value: 'Alet edevat suresi' },
@@ -662,13 +1035,17 @@
           { label: 'C', value: 'İncir suresi' },
           { label: 'D', value: 'Zigot suresi' },
           { label: 'E', value: 'Kuşluk suresi' }
-        ]
+        ],
+        correctAnswer: 'D) Zigot suresi',
+        modelAnswer: 'D) Zigot suresi (Alak suresi 19. ayette secde ayeti bulunur).'
       },
       {
         id: 24,
         type: 'multi-choice',
-        timeLimit: 60,
-        hint: 'Birden fazla sure seçebilirsiniz (soruda 2 sure sorulmaktadır).',
+        isTest: true,
+        points: TEST_POINTS,
+        timeLimit: QUESTION_TIME_LIMIT,
+        hint: '2 sure seçiniz (Her test sorusu 5 puandır).',
         text: 'Öğrendiğimiz sureler içinde 2 surede iman edip salih ameller (ibadet ve iyilik) işleyenler kurtulacak, aksi halde ziyanda zararda olacaksınız diyor. Hangi sureler?',
         options: [
           { label: '1', value: 'Duha' },
@@ -677,20 +1054,26 @@
           { label: '4', value: 'İnşirah' },
           { label: '5', value: 'Tin' },
           { label: '6', value: 'Beyyine' }
-        ]
+        ],
+        correctAnswers: ['Asr', 'Tin'],
+        modelAnswer: 'Asr ve Tin sureleri.'
       },
       {
         id: 25,
         type: 'long-text',
-        timeLimit: 60,
+        isTest: false,
+        timeLimit: QUESTION_TIME_LIMIT,
         text: 'Bugün Cuma hutbesinin konusu neydi?',
-        placeholder: 'Cuma hutbesinin konusunu yazın...'
+        placeholder: 'Cuma hutbesinin konusunu yazın...',
+        modelAnswer: 'Bugünkü Cuma hutbesinin konusu (Yönetici yayınlamadan önce düzenleyebilir).'
       },
       {
         id: 26,
         type: 'multi-choice',
-        timeLimit: 60,
-        hint: 'Geçen tüm hayvan isimlerini işaretleyebilirsiniz.',
+        isTest: true,
+        points: TEST_POINTS,
+        timeLimit: QUESTION_TIME_LIMIT,
+        hint: 'Geçen hayvan isimlerini işaretleyiniz (Her test sorusu 5 puandır).',
         text: 'Öğrendiğimiz sureler içinde bazı hayvanların ismi geçti, neler onlar?',
         options: [
           { label: '1', value: 'Kuş' },
@@ -700,12 +1083,16 @@
           { label: '5', value: 'Deve' },
           { label: '6', value: 'İnek' },
           { label: '7', value: 'Sinek' }
-        ]
+        ],
+        correctAnswers: ['Kuş', 'At'],
+        modelAnswer: 'Kuş (Fil suresi) ve At (Âdiyât suresi).'
       },
       {
         id: 27,
         type: 'single-choice',
-        timeLimit: 50,
+        isTest: true,
+        points: TEST_POINTS,
+        timeLimit: QUESTION_TIME_LIMIT,
         text: 'Hani annelerimiz evi süpürürken güneş ışığı vurunca toz zerreciklerinin uçuştuğunu görürüz ya, işte o kadarcık bile olsa iyilik yapsan da kötülük de yapsak mutlaka karşılığını görecekmişiz yevmü’ddin’de. Hangi surede anlatılıyor bu?',
         options: [
           { label: 'A', value: 'Zilzal' },
@@ -714,44 +1101,72 @@
           { label: 'D', value: 'Kadir' },
           { label: 'E', value: 'İnşirah' },
           { label: 'F', value: 'Hümeze' }
-        ]
+        ],
+        correctAnswer: 'A) Zilzal',
+        modelAnswer: 'A) Zilzal suresi (7-8. ayetler).'
       }
     ];
 
+    const MAX_TEST_SCORE = QUESTIONS.filter((q) => q.isTest).length * TEST_POINTS; // 7 * 5 = 35
+
     // =========================================================================
-    // 2. STATE
+    // 2. APPLICATION STATE
     // =========================================================================
     const state = {
+      role: null, // 'host' | 'student'
+      roomCode: '',
+      peer: null,
+      hostConn: null, // student -> host connection
+      studentId: '',
       studentFirstName: '',
       studentLastName: '',
+      hostName: 'Sınav Yöneticisi',
+
+      // Exam flow
       examActive: false,
       examFinished: false,
       currentIndex: 0,
-      currentSelection: null, // string for text/single-choice, Set/array for multi-choice
-      answers: [],
-      violations: [],
-      lastViolationTimestamp: 0,
+      answerPublishedForCurrent: false,
+      studentSubmittedCurrent: false,
+      currentSelection: '',
       examStartTime: null,
       examEndTime: null,
-      questionTimeLeft: 0,
+
+      // Timer
+      questionTimeLeft: QUESTION_TIME_LIMIT,
       timerInterval: null,
+
+      // Student local records
+      answers: [], // { id, question, isTest, answer, publishedAnswer, pointsEarned, timeSpent, timedOut }
+      violations: [],
+      lastViolationTimestamp: 0,
+      studentTestScore: 0,
+      studentApplauseCount: 0,
+
+      // Host records
+      // studentsMap: id -> { id, name, conn, isDemo, online, testScore, applauseCount, answers: { [qIndex]: { answer, timeSpent, timedOut, isCorrect, points, applauded } }, violations: [] }
+      studentsMap: new Map(),
+      hostViolationsLog: [], // [{ studentId, studentName, questionNumber, time, reason, countForStudent }]
+      allDoneNotifiedForIndex: -1,
+      demoTimeouts: [],
+
+      // Final leaderboard
+      finalLeaderboard: [],
+
+      // Audio
       soundEnabled: true,
       audioCtx: null
     };
 
     // =========================================================================
-    // 3. WEB AUDIO ENGINE (No external sound files needed)
+    // 3. WEB AUDIO SOUND ENGINE (Alarm, Tick, Applause, Chime)
     // =========================================================================
     function ensureAudioContext() {
       try {
-        const AudioContextClass = window.AudioContext || window.webkitAudioContext;
-        if (!AudioContextClass) return null;
-        if (!state.audioCtx) {
-          state.audioCtx = new AudioContextClass();
-        }
-        if (state.audioCtx.state === 'suspended') {
-          state.audioCtx.resume();
-        }
+        const AC = window.AudioContext || window.webkitAudioContext;
+        if (!AC) return null;
+        if (!state.audioCtx) state.audioCtx = new AC();
+        if (state.audioCtx.state === 'suspended') state.audioCtx.resume();
         return state.audioCtx;
       } catch (e) {
         return null;
@@ -762,9 +1177,7 @@
       if (!state.soundEnabled) return;
       const ctx = ensureAudioContext();
       if (!ctx) return;
-
       const now = ctx.currentTime;
-      // 3-pulse urgent warning tone
       [0, 0.22, 0.44].forEach((offset, idx) => {
         const osc = ctx.createOscillator();
         const gain = ctx.createGain();
@@ -780,18 +1193,37 @@
       });
     }
 
+    function playHostViolationPing() {
+      if (!state.soundEnabled) return;
+      const ctx = ensureAudioContext();
+      if (!ctx) return;
+      const now = ctx.currentTime;
+      [0, 0.16].forEach((offset) => {
+        const osc = ctx.createOscillator();
+        const gain = ctx.createGain();
+        osc.type = 'triangle';
+        osc.frequency.setValueAtTime(740, now + offset);
+        gain.gain.setValueAtTime(0.001, now + offset);
+        gain.gain.exponentialRampToValueAtTime(0.14, now + offset + 0.015);
+        gain.gain.exponentialRampToValueAtTime(0.001, now + offset + 0.12);
+        osc.connect(gain);
+        gain.connect(ctx.destination);
+        osc.start(now + offset);
+        osc.stop(now + offset + 0.13);
+      });
+    }
+
     function playTickSound() {
       if (!state.soundEnabled) return;
       const ctx = ensureAudioContext();
       if (!ctx) return;
-
       const now = ctx.currentTime;
       const osc = ctx.createOscillator();
       const gain = ctx.createGain();
       osc.type = 'sine';
       osc.frequency.setValueAtTime(980, now);
       gain.gain.setValueAtTime(0.001, now);
-      gain.gain.exponentialRampToValueAtTime(0.06, now + 0.01);
+      gain.gain.exponentialRampToValueAtTime(0.05, now + 0.01);
       gain.gain.exponentialRampToValueAtTime(0.001, now + 0.07);
       osc.connect(gain);
       gain.connect(ctx.destination);
@@ -799,26 +1231,98 @@
       osc.stop(now + 0.08);
     }
 
-    function playSuccessChime() {
+    function playAllDoneChime() {
+      if (!state.soundEnabled) return;
+      const ctx = ensureAudioContext();
+      if (!ctx) return;
+      const now = ctx.currentTime;
+      [587.33, 880].forEach((freq, i) => {
+        const osc = ctx.createOscillator();
+        const gain = ctx.createGain();
+        osc.type = 'sine';
+        osc.frequency.setValueAtTime(freq, now + i * 0.12);
+        gain.gain.setValueAtTime(0.001, now + i * 0.12);
+        gain.gain.exponentialRampToValueAtTime(0.12, now + i * 0.12 + 0.02);
+        gain.gain.exponentialRampToValueAtTime(0.001, now + i * 0.12 + 0.25);
+        osc.connect(gain);
+        gain.connect(ctx.destination);
+        osc.start(now + i * 0.12);
+        osc.stop(now + i * 0.12 + 0.26);
+      });
+    }
+
+    function playApplauseSound() {
       if (!state.soundEnabled) return;
       const ctx = ensureAudioContext();
       if (!ctx) return;
 
       const now = ctx.currentTime;
-      const notes = [523.25, 659.25, 783.99, 1046.5];
-      notes.forEach((freq, i) => {
-        const osc = ctx.createOscillator();
+      // Synthesize a realistic crowd applause using staggered bandpass-filtered noise claps
+      const duration = 0.07;
+      const bufferSize = Math.floor(ctx.sampleRate * duration);
+      const noiseBuffer = ctx.createBuffer(1, bufferSize, ctx.sampleRate);
+      const data = noiseBuffer.getChannelData(0);
+      for (let i = 0; i < bufferSize; i++) {
+        data[i] = (Math.random() * 2 - 1) * Math.exp(-i / (bufferSize * 0.35));
+      }
+
+      for (let c = 0; c < 26; c++) {
+        const startOffset = (c * 0.065) + Math.random() * 0.04;
+        const src = ctx.createBufferSource();
+        src.buffer = noiseBuffer;
+
+        const filter = ctx.createBiquadFilter();
+        filter.type = 'bandpass';
+        filter.frequency.setValueAtTime(900 + Math.random() * 1400, now + startOffset);
+        filter.Q.setValueAtTime(1.4, now + startOffset);
+
         const gain = ctx.createGain();
-        osc.type = 'triangle';
-        osc.frequency.setValueAtTime(freq, now + i * 0.11);
-        gain.gain.setValueAtTime(0.001, now + i * 0.11);
-        gain.gain.exponentialRampToValueAtTime(0.12, now + i * 0.11 + 0.02);
-        gain.gain.exponentialRampToValueAtTime(0.001, now + i * 0.11 + 0.32);
-        osc.connect(gain);
+        const peak = 0.09 + Math.random() * 0.09;
+        gain.gain.setValueAtTime(0.001, now + startOffset);
+        gain.gain.linearRampToValueAtTime(peak, now + startOffset + 0.008);
+        gain.gain.exponentialRampToValueAtTime(0.001, now + startOffset + duration);
+
+        src.connect(filter);
+        filter.connect(gain);
         gain.connect(ctx.destination);
-        osc.start(now + i * 0.11);
-        osc.stop(now + i * 0.11 + 0.34);
+        src.start(now + startOffset);
+        src.stop(now + startOffset + duration + 0.01);
+      }
+
+      // Warm celebratory chord underneath
+      [523.25, 659.25, 783.99].forEach((freq, idx) => {
+        const osc = ctx.createOscillator();
+        const g = ctx.createGain();
+        osc.type = 'triangle';
+        osc.frequency.setValueAtTime(freq, now + idx * 0.06);
+        g.gain.setValueAtTime(0.001, now + idx * 0.06);
+        g.gain.exponentialRampToValueAtTime(0.07, now + idx * 0.06 + 0.03);
+        g.gain.exponentialRampToValueAtTime(0.001, now + idx * 0.06 + 0.6);
+        osc.connect(g);
+        g.connect(ctx.destination);
+        osc.start(now + idx * 0.06);
+        osc.stop(now + idx * 0.06 + 0.65);
       });
+    }
+
+    function triggerApplauseCelebration(targetName) {
+      playApplauseSound();
+      const overlay = document.getElementById('applauseOverlay');
+      const nameEl = document.getElementById('applauseTargetName');
+      nameEl.textContent = `Tebrikler ${targetName}!`;
+      overlay.classList.remove('hidden');
+      overlay.classList.add('flex');
+
+      if (typeof window.confetti === 'function') {
+        try {
+          window.confetti({ particleCount: 95, spread: 75, origin: { y: 0.62 } });
+        } catch (e) {}
+      }
+
+      setTimeout(() => {
+        overlay.classList.add('hidden');
+        overlay.classList.remove('flex');
+      }, 2800);
     }
 
     // =========================================================================
@@ -826,20 +1330,79 @@
     // =========================================================================
     const el = {
       welcomeScreen: document.getElementById('welcomeScreen'),
+      hostLobbyScreen: document.getElementById('hostLobbyScreen'),
+      hostDashboardScreen: document.getElementById('hostDashboardScreen'),
+      studentLobbyScreen: document.getElementById('studentLobbyScreen'),
       examScreen: document.getElementById('examScreen'),
       resultScreen: document.getElementById('resultScreen'),
+
       headerSubtitle: document.getElementById('headerSubtitle'),
+      headerRoomBadge: document.getElementById('headerRoomBadge'),
+      headerRoomCode: document.getElementById('headerRoomCode'),
       headerViolationBadge: document.getElementById('headerViolationBadge'),
       headerViolationCount: document.getElementById('headerViolationCount'),
       soundToggleBtn: document.getElementById('soundToggleBtn'),
       soundIcon: document.getElementById('soundIcon'),
       soundLabel: document.getElementById('soundLabel'),
+
+      roleStudentTab: document.getElementById('roleStudentTab'),
+      roleHostTab: document.getElementById('roleHostTab'),
       startExamForm: document.getElementById('startExamForm'),
+      hostEntryPanel: document.getElementById('hostEntryPanel'),
       firstNameInput: document.getElementById('firstNameInput'),
       lastNameInput: document.getElementById('lastNameInput'),
+      roomCodeInput: document.getElementById('roomCodeInput'),
       formErrorBox: document.getElementById('formErrorBox'),
       formErrorText: document.getElementById('formErrorText'),
+      joinRoomBtn: document.getElementById('joinRoomBtn'),
+      joinRoomBtnText: document.getElementById('joinRoomBtnText'),
       testSoundBtn: document.getElementById('testSoundBtn'),
+      hostNameInput: document.getElementById('hostNameInput'),
+      hostErrorBox: document.getElementById('hostErrorBox'),
+      hostErrorText: document.getElementById('hostErrorText'),
+      testApplauseBtn: document.getElementById('testApplauseBtn'),
+      createRoomBtn: document.getElementById('createRoomBtn'),
+      createRoomBtnText: document.getElementById('createRoomBtnText'),
+
+      // Host Lobby
+      hostPeerStatus: document.getElementById('hostPeerStatus'),
+      lobbyRoomCodeDisplay: document.getElementById('lobbyRoomCodeDisplay'),
+      copyRoomCodeBtn: document.getElementById('copyRoomCodeBtn'),
+      copyRoomLinkBtn: document.getElementById('copyRoomLinkBtn'),
+      lobbyStudentCountBadge: document.getElementById('lobbyStudentCountBadge'),
+      lobbyStudentGrid: document.getElementById('lobbyStudentGrid'),
+      addDemoStudentsBtn: document.getElementById('addDemoStudentsBtn'),
+      hostStartExamBtn: document.getElementById('hostStartExamBtn'),
+
+      // Host Dashboard
+      hostLiveAlertBanner: document.getElementById('hostLiveAlertBanner'),
+      hostLiveAlertText: document.getElementById('hostLiveAlertText'),
+      dismissHostAlertBtn: document.getElementById('dismissHostAlertBtn'),
+      hostQCounter: document.getElementById('hostQCounter'),
+      hostQTypeBadge: document.getElementById('hostQTypeBadge'),
+      hostCompletionPill: document.getElementById('hostCompletionPill'),
+      hostTimerBox: document.getElementById('hostTimerBox'),
+      hostTimerDisplay: document.getElementById('hostTimerDisplay'),
+      hostAllCompletedBanner: document.getElementById('hostAllCompletedBanner'),
+      hostCompletionBar: document.getElementById('hostCompletionBar'),
+      hostQuestionBody: document.getElementById('hostQuestionBody'),
+      hostPublishAnswerInput: document.getElementById('hostPublishAnswerInput'),
+      hostPublishedBadge: document.getElementById('hostPublishedBadge'),
+      hostPublishAnswerBtn: document.getElementById('hostPublishAnswerBtn'),
+      hostNextQuestionBtn: document.getElementById('hostNextQuestionBtn'),
+      hostNextBtnLabel: document.getElementById('hostNextBtnLabel'),
+      hostApplauseHint: document.getElementById('hostApplauseHint'),
+      hostSubmissionsList: document.getElementById('hostSubmissionsList'),
+      hostTotalViolationsBadge: document.getElementById('hostTotalViolationsBadge'),
+      hostViolationFeed: document.getElementById('hostViolationFeed'),
+      hostLiveScoreboard: document.getElementById('hostLiveScoreboard'),
+
+      // Student Lobby
+      studentLobbyName: document.getElementById('studentLobbyName'),
+      studentLobbyRoom: document.getElementById('studentLobbyRoom'),
+      studentLobbyCount: document.getElementById('studentLobbyCount'),
+
+      // Student Exam
       questionCounterBadge: document.getElementById('questionCounterBadge'),
       questionTypeBadge: document.getElementById('questionTypeBadge'),
       timerBox: document.getElementById('timerBox'),
@@ -851,35 +1414,45 @@
       answerArea: document.getElementById('answerArea'),
       answerErrorBox: document.getElementById('answerErrorBox'),
       answerErrorText: document.getElementById('answerErrorText'),
+      studentWaitingAnswerBox: document.getElementById('studentWaitingAnswerBox'),
+      studentRevealCard: document.getElementById('studentRevealCard'),
+      studentRevealScoreBadge: document.getElementById('studentRevealScoreBadge'),
+      studentRevealAnswerText: document.getElementById('studentRevealAnswerText'),
+      studentActionFooter: document.getElementById('studentActionFooter'),
       studentNameLabel: document.getElementById('studentNameLabel'),
       nextQuestionBtn: document.getElementById('nextQuestionBtn'),
       nextBtnText: document.getElementById('nextBtnText'),
-      warningModal: document.getElementById('warningModal'),
-      modalViolationCount: document.getElementById('modalViolationCount'),
-      dismissWarningBtn: document.getElementById('dismissWarningBtn'),
-      resultStudentName: document.getElementById('resultStudentName'),
+
+      // Results
+      resultTitleName: document.getElementById('resultTitleName'),
       resultTimestamp: document.getElementById('resultTimestamp'),
-      statAnswered: document.getElementById('statAnswered'),
-      statTimedOut: document.getElementById('statTimedOut'),
-      statDuration: document.getElementById('statDuration'),
-      statViolations: document.getElementById('statViolations'),
+      resultHeroScore: document.getElementById('resultHeroScore'),
+      resultScorePill: document.getElementById('resultScorePill'),
+      finalLeaderboardBody: document.getElementById('finalLeaderboardBody'),
       violationReportIcon: document.getElementById('violationReportIcon'),
       violationReportList: document.getElementById('violationReportList'),
+      studentFinalAnswersSection: document.getElementById('studentFinalAnswersSection'),
       answersReviewList: document.getElementById('answersReviewList'),
       copyResultsBtn: document.getElementById('copyResultsBtn'),
       downloadTxtBtn: document.getElementById('downloadTxtBtn'),
       downloadJsonBtn: document.getElementById('downloadJsonBtn'),
       printReportBtn: document.getElementById('printReportBtn'),
+
+      // Modals & Toast
+      warningModal: document.getElementById('warningModal'),
+      modalViolationCount: document.getElementById('modalViolationCount'),
+      dismissWarningBtn: document.getElementById('dismissWarningBtn'),
       toastContainer: document.getElementById('toastContainer')
     };
 
     // =========================================================================
-    // 5. HELPERS
+    // 5. UTILITIES
     // =========================================================================
     function formatSeconds(sec) {
-      const m = Math.floor(sec / 60);
-      const s = sec % 60;
-      return `${String(m).padStart(2, '0')}:${String(s).padStart(2, '0')}`;
+      const s = Math.max(0, Math.floor(sec));
+      const m = Math.floor(s / 60);
+      const r = s % 60;
+      return `${String(m).padStart(2, '0')}:${String(r).padStart(2, '0')}`;
     }
 
     function escapeHtml(str) {
@@ -891,15 +1464,38 @@
         .replace(/'/g, '&#39;');
     }
 
+    function generateRoomCode() {
+      const chars = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
+      let code = '';
+      for (let i = 0; i < 6; i++) {
+        code += chars[Math.floor(Math.random() * chars.length)];
+      }
+      return code;
+    }
+
+    function showScreen(screenEl) {
+      [
+        el.welcomeScreen,
+        el.hostLobbyScreen,
+        el.hostDashboardScreen,
+        el.studentLobbyScreen,
+        el.examScreen,
+        el.resultScreen
+      ].forEach((s) => s.classList.add('hidden'));
+      screenEl.classList.remove('hidden');
+      window.scrollTo({ top: 0, behavior: 'smooth' });
+      if (window.lucide) window.lucide.createIcons();
+    }
+
     function showToast(message, type = 'info') {
       const toast = document.createElement('div');
-      const colorClasses =
+      const color =
         type === 'error'
           ? 'bg-rose-700 text-white'
           : type === 'success'
           ? 'bg-brand-800 text-white'
           : 'bg-stone-900 text-white';
-      toast.className = `${colorClasses} px-4 py-3 rounded-xl shadow-lg text-sm font-medium animate-fade-slide mb-2`;
+      toast.className = `${color} px-4 py-3 rounded-xl shadow-lg text-sm font-medium animate-fade-slide mb-2`;
       toast.textContent = message;
       el.toastContainer.appendChild(toast);
       setTimeout(() => {
@@ -909,81 +1505,85 @@
       }, 2800);
     }
 
-    function getQuestionTypeLabel(type) {
-      if (type === 'single-choice') return 'Çoktan Seçmeli';
-      if (type === 'multi-choice') return 'Çoklu Seçim';
-      if (type === 'long-text') return 'Açık Uçlu (Detaylı)';
-      return 'Kısa Cevap';
+    function copyTextToClipboard(text, successMsg = 'Panoya kopyalandı.') {
+      if (navigator.clipboard && navigator.clipboard.writeText) {
+        navigator.clipboard
+          .writeText(text)
+          .then(() => showToast(successMsg, 'success'))
+          .catch(() => fallbackCopy(text, successMsg));
+      } else {
+        fallbackCopy(text, successMsg);
+      }
     }
 
-    // =========================================================================
-    // 6. ANTI-CHEAT / TAB LEAVE MONITOR
-    // =========================================================================
-    function handleFocusViolation(reason) {
-      if (!state.examActive || state.examFinished) return;
-
-      const now = Date.now();
-      // Debounce simultaneous blur + visibilitychange events
-      if (now - state.lastViolationTimestamp < 1500) return;
-      state.lastViolationTimestamp = now;
-
-      const qNum = QUESTIONS[state.currentIndex] ? QUESTIONS[state.currentIndex].id : '-';
-      const timeStr = new Date().toLocaleTimeString('tr-TR', {
-        hour: '2-digit',
-        minute: '2-digit',
-        second: '2-digit'
-      });
-
-      state.violations.push({
-        index: state.violations.length + 1,
-        questionNumber: qNum,
-        time: timeStr,
-        reason: reason
-      });
-
-      el.headerViolationCount.textContent = String(state.violations.length);
-      el.modalViolationCount.textContent = String(state.violations.length);
-
-      // Update header badge styling to highlight risk
-      el.headerViolationBadge.classList.remove('bg-stone-100', 'text-stone-700', 'border-stone-200');
-      el.headerViolationBadge.classList.add('bg-rose-50', 'text-rose-700', 'border-rose-200');
-
-      playWarningAlarm();
-      el.warningModal.classList.remove('hidden');
-      el.warningModal.classList.add('flex');
+    function fallbackCopy(text, successMsg) {
+      const ta = document.createElement('textarea');
+      ta.value = text;
+      ta.style.position = 'fixed';
+      ta.style.opacity = '0';
+      document.body.appendChild(ta);
+      ta.select();
+      try {
+        document.execCommand('copy');
+        showToast(successMsg, 'success');
+      } catch (e) {
+        showToast('Kopyalama başarısız oldu.', 'error');
+      }
+      ta.remove();
     }
 
-    document.addEventListener('visibilitychange', () => {
-      if (document.hidden) {
-        handleFocusViolation('Sekme değiştirildi veya tarayıcı küçültüldü');
+    function renderQuestionMarkup(q) {
+      let html = '';
+      if (q.arabicTop) {
+        html += `
+          <div class="p-4 sm:p-5 rounded-2xl bg-brand-50/70 border border-brand-100 text-right">
+            <p class="arabic-text text-2xl sm:text-3xl text-brand-900 font-bold">${escapeHtml(q.arabicTop)}</p>
+          </div>
+        `;
       }
-    });
-
-    window.addEventListener('blur', () => {
-      handleFocusViolation('Tarayıcı penceresinden çıkıldı');
-    });
-
-    // Prevent browser back navigation during exam
-    window.addEventListener('popstate', () => {
-      if (state.examActive && !state.examFinished) {
-        try {
-          window.history.pushState({ examLock: true }, '', window.location.href);
-        } catch (e) {}
-        showToast('Sınav sırasında önceki sayfaya veya soruya dönüş yapılamaz.', 'error');
+      html += `
+        <h2 class="text-lg sm:text-xl font-bold text-stone-900 leading-relaxed">
+          <span class="text-brand-700 mr-1">${q.id}.</span> ${escapeHtml(q.text)}
+        </h2>
+      `;
+      if (q.arabicMiddle) {
+        html += `
+          <div class="p-4 sm:p-5 rounded-2xl bg-amber-50/60 border border-amber-200/70 text-right">
+            <p class="arabic-text text-xl sm:text-2xl text-stone-900 font-bold">${escapeHtml(q.arabicMiddle)}</p>
+          </div>
+        `;
       }
-    });
-
-    // Warn before closing/reloading tab during active exam
-    window.addEventListener('beforeunload', (e) => {
-      if (state.examActive && !state.examFinished) {
-        e.preventDefault();
-        e.returnValue = '';
+      if (q.textAfter) {
+        html += `<p class="text-base sm:text-lg font-semibold text-stone-800 leading-relaxed">${escapeHtml(q.textAfter)}</p>`;
       }
-    });
+      if (q.hint) {
+        html += `
+          <p class="inline-flex items-center gap-1.5 text-xs font-medium text-brand-700 bg-brand-50 px-3 py-1.5 rounded-lg border border-brand-100">
+            <i data-lucide="info" class="w-3.5 h-3.5"></i>
+            <span>${escapeHtml(q.hint)}</span>
+          </p>
+        `;
+      }
+      return html;
+    }
 
-    // =========================================================================
-    // 7. TIMER ENGINE
-    // =========================================================================
+    function evaluateTestAnswer(q, answerStr) {
+      if (!q.isTest || !answerStr) return false;
+      if (q.type === 'single-choice') {
+        return answerStr.trim() === q.correctAnswer;
+      }
+      if (q.type === 'multi-choice') {
+        const picked = answerStr
+          .split(',')
+          .map((s) => s.trim())
+          .filter(Boolean)
+          .sort();
+        const expected = [...q.correctAnswers].sort();
+        return picked.length === expected.length && picked.every((v, i) => v === expected[i]);
+      }
+      return false;
+    }
+
     function stopTimer() {
       if (state.timerInterval) {
         clearInterval(state.timerInterval);
@@ -991,142 +1591,818 @@
       }
     }
 
-    function updateTimerUI(timeLeft, totalTime) {
-      el.timerDisplay.textContent = formatSeconds(timeLeft);
-      const pct = totalTime > 0 ? Math.max(0, (timeLeft / totalTime) * 100) : 0;
-      el.timerProgressBar.style.width = `${pct}%`;
+    // =========================================================================
+    // 6. HOST ENGINE (P2P SERVER + DEMO SIMULATOR)
+    // =========================================================================
+    function createHostRoom() {
+      ensureAudioContext();
+      state.role = 'host';
+      state.hostName = el.hostNameInput.value.trim() || 'Sınav Yöneticisi';
+      state.roomCode = generateRoomCode();
+      state.studentsMap.clear();
+      state.hostViolationsLog = [];
+      state.examActive = false;
+      state.examFinished = false;
 
-      el.timerBox.classList.remove(
-        'bg-brand-50', 'border-brand-200', 'text-brand-800',
-        'bg-amber-50', 'border-amber-300', 'text-amber-800',
-        'bg-rose-50', 'border-rose-400', 'text-rose-700', 'timer-urgent'
-      );
-      el.timerProgressBar.classList.remove('bg-gold-500', 'bg-amber-500', 'bg-rose-600');
+      el.createRoomBtn.disabled = true;
+      el.createRoomBtnText.textContent = 'Oda Açılıyor...';
+      el.hostErrorBox.classList.add('hidden');
 
-      if (timeLeft <= 10) {
-        el.timerBox.classList.add('bg-rose-50', 'border-rose-400', 'text-rose-700', 'timer-urgent');
-        el.timerProgressBar.classList.add('bg-rose-600');
-      } else if (timeLeft <= 20) {
-        el.timerBox.classList.add('bg-amber-50', 'border-amber-300', 'text-amber-800');
-        el.timerProgressBar.classList.add('bg-amber-500');
-      } else {
-        el.timerBox.classList.add('bg-brand-50', 'border-brand-200', 'text-brand-800');
-        el.timerProgressBar.classList.add('bg-gold-500');
+      const peerId = `sinav-p2p-${state.roomCode}`;
+
+      const openLobbyUI = (livePeer) => {
+        el.createRoomBtn.disabled = false;
+        el.createRoomBtnText.textContent = 'Canlı Sınav Odası Aç';
+        el.lobbyRoomCodeDisplay.textContent = state.roomCode;
+        el.headerRoomCode.textContent = state.roomCode;
+        el.headerRoomBadge.classList.remove('hidden');
+        el.headerRoomBadge.classList.add('inline-flex');
+        el.headerSubtitle.textContent = `Host: ${state.hostName}`;
+
+        if (!livePeer) {
+          el.hostPeerStatus.innerHTML =
+            '<span class="w-2 h-2 rounded-full bg-amber-400"></span> Yerel / Demo Modu (P2P sunucusuna ulaşılamadı)';
+        }
+        renderHostLobbyStudents();
+        showScreen(el.hostLobbyScreen);
+      };
+
+      if (typeof window.Peer !== 'function') {
+        openLobbyUI(false);
+        return;
+      }
+
+      try {
+        const peer = new window.Peer(peerId, { debug: 1 });
+        state.peer = peer;
+
+        let opened = false;
+        const fallbackTimer = setTimeout(() => {
+          if (!opened) {
+            openLobbyUI(false);
+          }
+        }, 5000);
+
+        peer.on('open', () => {
+          opened = true;
+          clearTimeout(fallbackTimer);
+          openLobbyUI(true);
+          showToast(`Oda ${state.roomCode} açıldı!`, 'success');
+        });
+
+        peer.on('connection', (conn) => {
+          conn.on('data', (msg) => handleHostIncomingMessage(conn, msg));
+          conn.on('close', () => {
+            const st = state.studentsMap.get(conn.peer);
+            if (st) {
+              st.online = false;
+              renderHostLobbyStudents();
+              if (state.examActive) renderHostSubmissions();
+            }
+          });
+        });
+
+        peer.on('error', (err) => {
+          if (!opened) {
+            clearTimeout(fallbackTimer);
+            openLobbyUI(false);
+            showToast('P2P bağlantısı kurulamadı, demo modunda devam edebilirsiniz.', 'error');
+          } else {
+            showToast(`P2P uyarı: ${err.type || 'bağlantı hatası'}`, 'error');
+          }
+        });
+      } catch (e) {
+        openLobbyUI(false);
       }
     }
 
-    function startQuestionTimer(limitSeconds) {
+    function broadcastToStudents(payload) {
+      state.studentsMap.forEach((student) => {
+        if (!student.isDemo && student.conn && student.conn.open) {
+          try {
+            student.conn.send(payload);
+          } catch (e) {}
+        }
+      });
+    }
+
+    function sendToStudent(studentId, payload) {
+      const st = state.studentsMap.get(studentId);
+      if (st && !st.isDemo && st.conn && st.conn.open) {
+        try {
+          st.conn.send(payload);
+        } catch (e) {}
+      }
+    }
+
+    function handleHostIncomingMessage(conn, msg) {
+      if (!msg || typeof msg !== 'object') return;
+
+      if (msg.type === 'JOIN') {
+        const fullName = `${msg.firstName || ''} ${msg.lastName || ''}`.trim() || 'İsimsiz Aday';
+        const studentObj = {
+          id: conn.peer,
+          name: fullName,
+          conn: conn,
+          isDemo: false,
+          online: true,
+          testScore: 0,
+          applauseCount: 0,
+          answers: {},
+          violations: []
+        };
+        state.studentsMap.set(conn.peer, studentObj);
+
+        conn.send({
+          type: 'WELCOME',
+          studentId: conn.peer,
+          roomCode: state.roomCode,
+          totalQuestions: QUESTIONS.length,
+          lobbyCount: state.studentsMap.size
+        });
+
+        broadcastToStudents({
+          type: 'LOBBY_UPDATE',
+          count: state.studentsMap.size
+        });
+
+        renderHostLobbyStudents();
+        showToast(`${fullName} odaya katıldı.`, 'success');
+
+        // If exam already active, sync them immediately to current question
+        if (state.examActive && !state.examFinished) {
+          conn.send({
+            type: 'START_QUESTION',
+            questionIndex: state.currentIndex,
+            timeLimit: Math.max(5, state.questionTimeLeft)
+          });
+          renderHostSubmissions();
+        }
+      } else if (msg.type === 'SUBMIT_ANSWER') {
+        recordStudentSubmission(conn.peer, msg.questionIndex, msg.answer, msg.timeSpent, msg.timedOut);
+      } else if (msg.type === 'VIOLATION') {
+        recordStudentViolation(conn.peer, msg.questionNumber, msg.time, msg.reason);
+      }
+    }
+
+    function recordStudentSubmission(studentId, qIndex, answerStr, timeSpent, timedOut) {
+      const student = state.studentsMap.get(studentId);
+      if (!student) return;
+      if (student.answers[qIndex]) return; // already submitted
+
+      const q = QUESTIONS[qIndex];
+      const isCorrect = q.isTest ? evaluateTestAnswer(q, answerStr) : false;
+      const points = isCorrect ? TEST_POINTS : 0;
+
+      student.answers[qIndex] = {
+        answer: answerStr || '',
+        timeSpent: timeSpent || 0,
+        timedOut: Boolean(timedOut),
+        isCorrect: isCorrect,
+        points: points,
+        applauded: false
+      };
+
+      if (points > 0) {
+        student.testScore += points;
+      }
+
+      if (qIndex === state.currentIndex) {
+        renderHostSubmissions();
+        renderHostLiveScoreboard();
+        checkIfAllStudentsCompleted(qIndex);
+      }
+    }
+
+    function recordStudentViolation(studentId, questionNumber, timeStr, reason) {
+      const student = state.studentsMap.get(studentId);
+      if (!student) return;
+
+      const entry = {
+        studentId: student.id,
+        studentName: student.name,
+        questionNumber: questionNumber,
+        time: timeStr,
+        reason: reason || 'Tarayıcıdan / sekmeden ayrıldı'
+      };
+      student.violations.push(entry);
+      state.hostViolationsLog.unshift({
+        ...entry,
+        countForStudent: student.violations.length
+      });
+
+      // Live red alert banner with Student's Name!
+      el.hostLiveAlertText.textContent = `⚠️ ${student.name} tarayıcıdan ayrıldı! (Soru ${questionNumber} • ${timeStr} • Toplam ${student.violations.length} ihlal)`;
+      el.hostLiveAlertBanner.classList.remove('hidden');
+      el.hostLiveAlertBanner.classList.add('flex');
+
+      playHostViolationPing();
+      renderHostViolationFeed();
+      renderHostLiveScoreboard();
+    }
+
+    function renderHostLobbyStudents() {
+      const students = Array.from(state.studentsMap.values());
+      el.lobbyStudentCountBadge.textContent = `${students.length} Aday`;
+
+      if (students.length === 0) {
+        el.lobbyStudentGrid.innerHTML = `
+          <div class="col-span-full flex flex-col items-center justify-center py-8 text-center rounded-2xl border-2 border-dashed border-stone-200 bg-stone-50/70">
+            <i data-lucide="users" class="w-8 h-8 text-stone-300 mb-2"></i>
+            <p class="text-sm font-medium text-stone-500">Henüz bağlanan aday yok. Oda kodunu paylaşın veya test için Demo Aday ekleyin.</p>
+          </div>
+        `;
+      } else {
+        el.lobbyStudentGrid.innerHTML = students
+          .map(
+            (st) => `
+          <div class="flex items-center justify-between gap-2 p-3.5 rounded-2xl bg-stone-50 border border-stone-200/80">
+            <div class="flex items-center gap-2.5 min-w-0">
+              <div class="w-8 h-8 rounded-xl bg-brand-800 text-white text-xs font-bold flex items-center justify-center shrink-0">
+                ${escapeHtml(st.name.slice(0, 2).toUpperCase())}
+              </div>
+              <div class="min-w-0">
+                <p class="text-sm font-bold text-stone-900 truncate">${escapeHtml(st.name)}</p>
+                <p class="text-[11px] text-stone-500">${st.isDemo ? 'Demo Aday' : st.online ? 'Canlı Bağlı' : 'Bağlantı Koptu'}</p>
+              </div>
+            </div>
+            <span class="w-2.5 h-2.5 rounded-full ${st.online ? 'bg-emerald-500' : 'bg-stone-300'} shrink-0"></span>
+          </div>
+        `
+          )
+          .join('');
+      }
+      if (window.lucide) window.lucide.createIcons();
+    }
+
+    function addDemoStudents() {
+      const samples = [
+        { id: 'demo-1', name: 'Kuzey Efe' },
+        { id: 'demo-2', name: 'Zeynep Kaya' },
+        { id: 'demo-3', name: 'Ömer Faruk' }
+      ];
+      let added = 0;
+      samples.forEach((s) => {
+        if (!state.studentsMap.has(s.id)) {
+          state.studentsMap.set(s.id, {
+            id: s.id,
+            name: s.name,
+            conn: null,
+            isDemo: true,
+            online: true,
+            testScore: 0,
+            applauseCount: 0,
+            answers: {},
+            violations: []
+          });
+          added++;
+        }
+      });
+      renderHostLobbyStudents();
+      showToast(added > 0 ? `${added} demo aday odaya eklendi.` : 'Demo adaylar zaten odada.', 'info');
+    }
+
+    function clearDemoTimeouts() {
+      state.demoTimeouts.forEach((t) => clearTimeout(t));
+      state.demoTimeouts = [];
+    }
+
+    function scheduleDemoAnswersForQuestion(qIndex) {
+      clearDemoTimeouts();
+      const q = QUESTIONS[qIndex];
+      const demos = Array.from(state.studentsMap.values()).filter((s) => s.isDemo);
+
+      demos.forEach((demo, idx) => {
+        const delayMs = 2200 + idx * 1400 + Math.floor(Math.random() * 1200);
+        const t = setTimeout(() => {
+          if (!state.examActive || state.currentIndex !== qIndex) return;
+
+          let sampleAns = '';
+          if (q.type === 'single-choice') {
+            sampleAns = idx === 0 ? q.correctAnswer : `${q.options[idx % q.options.length].label}) ${q.options[idx % q.options.length].value}`;
+          } else if (q.type === 'multi-choice') {
+            sampleAns = idx === 0 ? q.correctAnswers.join(', ') : q.options[0].value;
+          } else {
+            const sampleOpen = [
+              q.modelAnswer.split('(')[0].trim(),
+              'Derste işlediğimiz şekliyle hatırladığım cevap bu.',
+              'Kur’an-ı Kerim’deki anlamı itibarıyla böyle.'
+            ];
+            sampleAns = sampleOpen[idx % sampleOpen.length];
+          }
+
+          recordStudentSubmission(demo.id, qIndex, sampleAns, Math.round(delayMs / 1000), false);
+        }, delayMs);
+        state.demoTimeouts.push(t);
+
+        // Simulate one sample tab-leave violation on Q2 for demonstration
+        if (qIndex === 1 && idx === 1) {
+          const vt = setTimeout(() => {
+            if (!state.examActive || state.currentIndex !== qIndex) return;
+            const timeStr = new Date().toLocaleTimeString('tr-TR', { hour: '2-digit', minute: '2-digit', second: '2-digit' });
+            recordStudentViolation(demo.id, q.id, timeStr, 'Sekme değiştirildi (Demo)');
+          }, 1800);
+          state.demoTimeouts.push(vt);
+        }
+      });
+    }
+
+    function hostStartExam() {
+      if (state.studentsMap.size === 0) {
+        showToast('Başlamak için en az 1 öğrenci bağlanmalı veya Demo Aday eklemelisiniz.', 'error');
+        return;
+      }
+      ensureAudioContext();
+      state.examActive = true;
+      state.examFinished = false;
+      state.examStartTime = new Date();
+      state.currentIndex = 0;
+
+      showScreen(el.hostDashboardScreen);
+      hostLaunchQuestion(0);
+    }
+
+    function hostLaunchQuestion(qIndex) {
       stopTimer();
-      state.questionTimeLeft = limitSeconds;
-      updateTimerUI(state.questionTimeLeft, limitSeconds);
+      state.currentIndex = qIndex;
+      state.answerPublishedForCurrent = false;
+      state.allDoneNotifiedForIndex = -1;
+
+      const q = QUESTIONS[qIndex];
+      el.hostQCounter.textContent = `Soru ${q.id} / ${QUESTIONS.length}`;
+      el.hostQTypeBadge.textContent = q.isTest
+        ? `Test Sorusu • ${TEST_POINTS} Puan`
+        : 'Açık Uçlu • Alkış Ödüllü (Puansız)';
+      el.hostApplauseHint.textContent = q.isTest
+        ? 'Test soruları otomatik 5 puan üzerinden hesaplanır'
+        : 'Doğru açık uçlu cevaplara alkış gönderin 👏';
+
+      el.hostQuestionBody.innerHTML = renderQuestionMarkup(q);
+      el.hostPublishAnswerInput.value = q.modelAnswer || '';
+      el.hostPublishedBadge.classList.add('hidden');
+      el.hostPublishAnswerBtn.disabled = false;
+      el.hostPublishAnswerBtn.classList.remove('opacity-50', 'cursor-not-allowed');
+      el.hostNextQuestionBtn.disabled = true;
+      el.hostNextBtnLabel.textContent =
+        qIndex === QUESTIONS.length - 1 ? 'Sınavı Bitir & Sonuçları Yayınla' : 'Sonraki Soruya Geç';
+      el.hostAllCompletedBanner.classList.add('hidden');
+      el.hostAllCompletedBanner.classList.remove('flex');
+
+      // Broadcast synchronized question start to all students
+      broadcastToStudents({
+        type: 'START_QUESTION',
+        questionIndex: qIndex,
+        timeLimit: QUESTION_TIME_LIMIT
+      });
+
+      renderHostSubmissions();
+      renderHostLiveScoreboard();
+      renderHostViolationFeed();
+      startHostTimer(QUESTION_TIME_LIMIT);
+      scheduleDemoAnswersForQuestion(qIndex);
+
+      if (window.lucide) window.lucide.createIcons();
+    }
+
+    function startHostTimer(limitSec) {
+      stopTimer();
+      state.questionTimeLeft = limitSec;
+      updateHostTimerUI(state.questionTimeLeft);
 
       state.timerInterval = setInterval(() => {
         state.questionTimeLeft -= 1;
-        updateTimerUI(Math.max(0, state.questionTimeLeft), limitSeconds);
-
-        if (state.questionTimeLeft > 0 && state.questionTimeLeft <= 5) {
-          playTickSound();
-        }
-
+        updateHostTimerUI(Math.max(0, state.questionTimeLeft));
         if (state.questionTimeLeft <= 0) {
           stopTimer();
-          handleQuestionTimeout();
+          // Mark any remaining unanswered students as timed out
+          state.studentsMap.forEach((st) => {
+            if (!st.answers[state.currentIndex]) {
+              recordStudentSubmission(st.id, state.currentIndex, '', limitSec, true);
+            }
+          });
         }
       }, 1000);
     }
 
-    function handleQuestionTimeout() {
-      const q = QUESTIONS[state.currentIndex];
-      const currentVal = readCurrentAnswer(q);
-      const isEmpty = isAnswerEmpty(currentVal);
+    function updateHostTimerUI(sec) {
+      el.hostTimerDisplay.textContent = formatSeconds(sec);
+      el.hostTimerBox.classList.remove(
+        'bg-brand-50', 'border-brand-200', 'text-brand-800',
+        'bg-amber-50', 'border-amber-300', 'text-amber-800',
+        'bg-rose-50', 'border-rose-400', 'text-rose-700', 'timer-urgent'
+      );
+      if (sec <= 10) {
+        el.hostTimerBox.classList.add('bg-rose-50', 'border-rose-400', 'text-rose-700', 'timer-urgent');
+      } else if (sec <= 20) {
+        el.hostTimerBox.classList.add('bg-amber-50', 'border-amber-300', 'text-amber-800');
+      } else {
+        el.hostTimerBox.classList.add('bg-brand-50', 'border-brand-200', 'text-brand-800');
+      }
+    }
 
-      state.answers.push({
-        id: q.id,
-        question: q.text,
-        type: q.type,
-        answer: isEmpty ? '' : currentVal,
-        timedOut: true,
-        timeSpent: q.timeLimit
+    function checkIfAllStudentsCompleted(qIndex) {
+      const students = Array.from(state.studentsMap.values());
+      if (students.length === 0) return;
+      const doneCount = students.filter((s) => Boolean(s.answers[qIndex])).length;
+      if (doneCount === students.length && state.allDoneNotifiedForIndex !== qIndex) {
+        state.allDoneNotifiedForIndex = qIndex;
+        stopTimer();
+        el.hostAllCompletedBanner.classList.remove('hidden');
+        el.hostAllCompletedBanner.classList.add('flex');
+        playAllDoneChime();
+      }
+    }
+
+    function renderHostSubmissions() {
+      const qIndex = state.currentIndex;
+      const q = QUESTIONS[qIndex];
+      const students = Array.from(state.studentsMap.values());
+      const doneCount = students.filter((s) => Boolean(s.answers[qIndex])).length;
+      const pct = students.length > 0 ? Math.round((doneCount / students.length) * 100) : 0;
+
+      el.hostCompletionPill.textContent = `${doneCount} / ${students.length} Tamamladı`;
+      el.hostCompletionBar.style.width = `${pct}%`;
+
+      if (doneCount === students.length && students.length > 0) {
+        el.hostCompletionPill.classList.remove('bg-amber-50', 'text-amber-800', 'border-amber-200');
+        el.hostCompletionPill.classList.add('bg-emerald-100', 'text-emerald-800', 'border-emerald-300');
+      } else {
+        el.hostCompletionPill.classList.remove('bg-emerald-100', 'text-emerald-800', 'border-emerald-300');
+        el.hostCompletionPill.classList.add('bg-amber-50', 'text-amber-800', 'border-amber-200');
+      }
+
+      el.hostSubmissionsList.innerHTML = students
+        .map((st) => {
+          const sub = st.answers[qIndex];
+          if (!sub) {
+            return `
+              <div class="flex items-center justify-between gap-3 p-4 rounded-2xl border border-stone-200 bg-stone-50/70">
+                <div class="flex items-center gap-2.5">
+                  <span class="w-2.5 h-2.5 rounded-full bg-amber-400 animate-pulse"></span>
+                  <span class="text-sm font-bold text-stone-800">${escapeHtml(st.name)}</span>
+                </div>
+                <span class="text-xs font-semibold text-amber-700 bg-amber-50 px-2.5 py-1 rounded-full border border-amber-200">Çözüyor...</span>
+              </div>
+            `;
+          }
+
+          const answerDisplay = sub.answer
+            ? escapeHtml(sub.answer)
+            : '<span class="italic text-amber-700">Süre doldu (Cevapsız)</span>';
+
+          let rightBadge = '';
+          if (q.isTest) {
+            rightBadge = sub.isCorrect
+              ? `<span class="px-2.5 py-1 rounded-full text-xs font-bold bg-emerald-100 text-emerald-800">Doğru (+${TEST_POINTS} Puan)</span>`
+              : `<span class="px-2.5 py-1 rounded-full text-xs font-bold bg-rose-100 text-rose-700">Yanlış (0 Puan)</span>`;
+          } else {
+            rightBadge = sub.applauded
+              ? `<span class="inline-flex items-center gap-1 px-3 py-1.5 rounded-xl text-xs font-bold bg-gold-100 text-gold-600 border border-gold-400/50">👏 Alkışlandı</span>`
+              : `<button type="button" data-applaud-id="${escapeHtml(st.id)}" class="applaud-btn inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl text-xs font-bold bg-brand-800 hover:bg-brand-900 text-white transition">
+                  <span>👏 Doğru • Alkış Gönder</span>
+                 </button>`;
+          }
+
+          return `
+            <div class="p-4 rounded-2xl border border-stone-200 bg-white space-y-2.5">
+              <div class="flex flex-wrap items-center justify-between gap-2">
+                <div class="flex items-center gap-2">
+                  <span class="text-sm font-extrabold text-stone-900">${escapeHtml(st.name)}</span>
+                  <span class="text-[11px] text-stone-400 font-medium">${sub.timeSpent} sn</span>
+                </div>
+                ${rightBadge}
+              </div>
+              <div class="px-3.5 py-2.5 rounded-xl bg-stone-50 border border-stone-100 text-sm text-stone-800 font-medium">
+                ${answerDisplay}
+              </div>
+            </div>
+          `;
+        })
+        .join('');
+
+      // Attach applause buttons
+      el.hostSubmissionsList.querySelectorAll('.applaud-btn').forEach((btn) => {
+        btn.addEventListener('click', () => {
+          const stId = btn.getAttribute('data-applaud-id');
+          hostSendApplause(stId);
+        });
+      });
+    }
+
+    function hostSendApplause(studentId) {
+      const st = state.studentsMap.get(studentId);
+      if (!st) return;
+      const sub = st.answers[state.currentIndex];
+      if (!sub || sub.applauded) return;
+
+      sub.applauded = true;
+      st.applauseCount += 1;
+
+      const qNum = QUESTIONS[state.currentIndex].id;
+      broadcastToStudents({
+        type: 'APPLAUSE',
+        targetStudentId: st.id,
+        targetStudentName: st.name,
+        questionNumber: qNum
       });
 
-      showToast(
-        isEmpty
-          ? `Soru ${q.id} için süre doldu. Sonraki soruya geçiliyor.`
-          : `Soru ${q.id} süresi doldu, yazdığınız cevap kaydedildi.`,
-        'info'
-      );
+      triggerApplauseCelebration(st.name);
+      renderHostSubmissions();
+      renderHostLiveScoreboard();
+    }
 
-      advanceToNextOrFinish();
+    function hostPublishAnswer() {
+      const qIndex = state.currentIndex;
+      const q = QUESTIONS[qIndex];
+      const publishedText = el.hostPublishAnswerInput.value.trim() || q.modelAnswer;
+
+      state.answerPublishedForCurrent = true;
+      stopTimer();
+
+      el.hostPublishedBadge.classList.remove('hidden');
+      el.hostPublishAnswerBtn.disabled = true;
+      el.hostPublishAnswerBtn.classList.add('opacity-50', 'cursor-not-allowed');
+      el.hostNextQuestionBtn.disabled = false;
+
+      // Send personalized reveal to each connected student
+      state.studentsMap.forEach((st) => {
+        const sub = st.answers[qIndex];
+        sendToStudent(st.id, {
+          type: 'REVEAL_ANSWER',
+          questionIndex: qIndex,
+          publishedAnswer: publishedText,
+          isTest: q.isTest,
+          pointsEarned: sub ? sub.points : 0,
+          totalTestScore: st.testScore,
+          maxTestScore: MAX_TEST_SCORE
+        });
+      });
+
+      showToast('Cevap tüm öğrencilere yayınlandı!', 'success');
+    }
+
+    function hostAdvanceNext() {
+      clearDemoTimeouts();
+      if (state.currentIndex + 1 < QUESTIONS.length) {
+        hostLaunchQuestion(state.currentIndex + 1);
+      } else {
+        hostFinishExam();
+      }
+    }
+
+    function buildLeaderboardData() {
+      return Array.from(state.studentsMap.values())
+        .map((st) => ({
+          id: st.id,
+          name: st.name,
+          testScore: st.testScore,
+          maxTestScore: MAX_TEST_SCORE,
+          applauseCount: st.applauseCount,
+          violationCount: st.violations.length
+        }))
+        .sort((a, b) => b.testScore - a.testScore || b.applauseCount - a.applauseCount);
+    }
+
+    function renderHostLiveScoreboard() {
+      const rows = buildLeaderboardData();
+      if (rows.length === 0) {
+        el.hostLiveScoreboard.innerHTML = '<p class="text-stone-400">Aday bekleniyor...</p>';
+        return;
+      }
+      el.hostLiveScoreboard.innerHTML = rows
+        .map(
+          (r, i) => `
+        <div class="flex items-center justify-between gap-2 px-3 py-2 rounded-xl bg-stone-50 border border-stone-100">
+          <div class="flex items-center gap-2 min-w-0">
+            <span class="w-5 h-5 rounded-md bg-brand-100 text-brand-800 font-bold flex items-center justify-center shrink-0">${i + 1}</span>
+            <span class="font-semibold text-stone-800 truncate">${escapeHtml(r.name)}</span>
+          </div>
+          <div class="flex items-center gap-2 shrink-0">
+            <span class="font-bold text-brand-800">${r.testScore} p</span>
+            <span class="text-gold-600 font-semibold">👏 ${r.applauseCount}</span>
+          </div>
+        </div>
+      `
+        )
+        .join('');
+    }
+
+    function renderHostViolationFeed() {
+      const logs = state.hostViolationsLog;
+      el.hostTotalViolationsBadge.textContent = String(logs.length);
+      if (logs.length === 0) {
+        el.hostViolationFeed.innerHTML = '<p class="text-stone-500 py-2">Henüz tarayıcıdan ayrılan aday olmadı.</p>';
+        return;
+      }
+      el.hostTotalViolationsBadge.classList.remove('bg-stone-100', 'text-stone-700');
+      el.hostTotalViolationsBadge.classList.add('bg-rose-100', 'text-rose-700');
+
+      el.hostViolationFeed.innerHTML = logs
+        .map(
+          (v) => `
+        <div class="p-2.5 rounded-xl bg-rose-50 border border-rose-200/80 text-rose-900 space-y-0.5">
+          <div class="flex items-center justify-between gap-2">
+            <strong class="font-bold truncate">${escapeHtml(v.studentName)}</strong>
+            <span class="font-mono text-[10px] text-rose-700 shrink-0">${escapeHtml(v.time)}</span>
+          </div>
+          <p class="text-[11px] text-rose-700">Soru ${v.questionNumber} • ${escapeHtml(v.reason)} (${v.countForStudent}. ihlal)</p>
+        </div>
+      `
+        )
+        .join('');
+    }
+
+    function hostFinishExam() {
+      stopTimer();
+      clearDemoTimeouts();
+      state.examActive = false;
+      state.examFinished = true;
+      state.examEndTime = new Date();
+      state.finalLeaderboard = buildLeaderboardData();
+
+      broadcastToStudents({
+        type: 'EXAM_FINISHED',
+        leaderboard: state.finalLeaderboard,
+        maxTestScore: MAX_TEST_SCORE
+      });
+
+      renderFinalResultsScreen();
     }
 
     // =========================================================================
-    // 8. QUESTION RENDERING & ANSWER VALIDATION
+    // 7. STUDENT ENGINE (P2P CLIENT)
     // =========================================================================
-    function renderCurrentQuestion() {
-      const q = QUESTIONS[state.currentIndex];
+    function joinRoomAsStudent(first, last, code) {
+      ensureAudioContext();
+      state.role = 'student';
+      state.studentFirstName = first;
+      state.studentLastName = last;
+      state.roomCode = code.toUpperCase();
+      state.answers = [];
+      state.violations = [];
+      state.studentTestScore = 0;
+      state.studentApplauseCount = 0;
+
+      el.joinRoomBtn.disabled = true;
+      el.joinRoomBtnText.textContent = 'Bağlanıyor...';
+      el.formErrorBox.classList.add('hidden');
+
+      if (typeof window.Peer !== 'function') {
+        el.joinRoomBtn.disabled = false;
+        el.joinRoomBtnText.textContent = 'Odaya Katıl';
+        el.formErrorText.textContent = 'P2P kütüphanesi yüklenemedi. İnternet bağlantınızı kontrol edin.';
+        el.formErrorBox.classList.remove('hidden');
+        el.formErrorBox.classList.add('flex');
+        return;
+      }
+
+      try {
+        const peer = new window.Peer({ debug: 1 });
+        state.peer = peer;
+
+        let connected = false;
+        const connTimeout = setTimeout(() => {
+          if (!connected) {
+            el.joinRoomBtn.disabled = false;
+            el.joinRoomBtnText.textContent = 'Odaya Katıl';
+            el.formErrorText.textContent = `Oda (${state.roomCode}) bulunamadı veya yanıt vermedi. Kodu kontrol edin.`;
+            el.formErrorBox.classList.remove('hidden');
+            el.formErrorBox.classList.add('flex');
+          }
+        }, 8000);
+
+        peer.on('open', (myId) => {
+          state.studentId = myId;
+          const hostPeerId = `sinav-p2p-${state.roomCode}`;
+          const conn = peer.connect(hostPeerId, { reliable: true });
+          state.hostConn = conn;
+
+          conn.on('open', () => {
+            connected = true;
+            clearTimeout(connTimeout);
+            conn.send({
+              type: 'JOIN',
+              firstName: first,
+              lastName: last
+            });
+          });
+
+          conn.on('data', (msg) => handleStudentIncomingMessage(msg));
+
+          conn.on('close', () => {
+            if (!state.examFinished) {
+              showToast('Host bağlantısı kesildi.', 'error');
+            }
+          });
+        });
+
+        peer.on('error', () => {
+          clearTimeout(connTimeout);
+          el.joinRoomBtn.disabled = false;
+          el.joinRoomBtnText.textContent = 'Odaya Katıl';
+          el.formErrorText.textContent = 'Odaya bağlanılamadı. Oda kodunu kontrol edip tekrar deneyin.';
+          el.formErrorBox.classList.remove('hidden');
+          el.formErrorBox.classList.add('flex');
+        });
+      } catch (e) {
+        el.joinRoomBtn.disabled = false;
+        el.joinRoomBtnText.textContent = 'Odaya Katıl';
+      }
+    }
+
+    function handleStudentIncomingMessage(msg) {
+      if (!msg || typeof msg !== 'object') return;
+
+      if (msg.type === 'WELCOME') {
+        const fullName = `${state.studentFirstName} ${state.studentLastName}`;
+        el.joinRoomBtn.disabled = false;
+        el.joinRoomBtnText.textContent = 'Odaya Katıl';
+        el.studentLobbyName.textContent = fullName;
+        el.studentLobbyRoom.textContent = state.roomCode;
+        el.studentLobbyCount.textContent = String(msg.lobbyCount || 1);
+        el.studentNameLabel.textContent = fullName;
+        el.headerRoomCode.textContent = state.roomCode;
+        el.headerRoomBadge.classList.remove('hidden');
+        el.headerRoomBadge.classList.add('inline-flex');
+        el.headerViolationBadge.classList.remove('hidden');
+        el.headerViolationBadge.classList.add('inline-flex');
+        el.headerSubtitle.textContent = `Aday: ${fullName}`;
+        showScreen(el.studentLobbyScreen);
+      } else if (msg.type === 'LOBBY_UPDATE') {
+        el.studentLobbyCount.textContent = String(msg.count || 1);
+      } else if (msg.type === 'START_QUESTION') {
+        if (!state.examStartTime) state.examStartTime = new Date();
+        state.examActive = true;
+        state.examFinished = false;
+        state.currentIndex = msg.questionIndex;
+        state.studentSubmittedCurrent = false;
+
+        try {
+          window.history.pushState({ examLock: true }, '', window.location.href);
+        } catch (e) {}
+
+        showScreen(el.examScreen);
+        renderStudentQuestion(msg.questionIndex, msg.timeLimit || QUESTION_TIME_LIMIT);
+      } else if (msg.type === 'REVEAL_ANSWER') {
+        stopTimer();
+        state.studentTestScore = msg.totalTestScore ?? state.studentTestScore;
+        const rec = state.answers.find((a) => a.index === msg.questionIndex);
+        if (rec) {
+          rec.publishedAnswer = msg.publishedAnswer;
+          rec.pointsEarned = msg.pointsEarned || 0;
+        }
+        el.studentWaitingAnswerBox.classList.add('hidden');
+        el.studentRevealAnswerText.textContent = msg.publishedAnswer || '';
+        if (msg.isTest) {
+          el.studentRevealScoreBadge.textContent =
+            msg.pointsEarned > 0
+              ? `Doğru! +${msg.pointsEarned} Puan (Toplam: ${state.studentTestScore}/${MAX_TEST_SCORE})`
+              : `0 Puan (Toplam: ${state.studentTestScore}/${MAX_TEST_SCORE})`;
+        } else {
+          el.studentRevealScoreBadge.textContent = 'Açık Uçlu (Puansız)';
+        }
+        el.studentRevealCard.classList.remove('hidden');
+        if (window.lucide) window.lucide.createIcons();
+      } else if (msg.type === 'APPLAUSE') {
+        if (msg.targetStudentId === state.studentId) {
+          state.studentApplauseCount += 1;
+        }
+        triggerApplauseCelebration(msg.targetStudentName || 'Aday');
+      } else if (msg.type === 'EXAM_FINISHED') {
+        stopTimer();
+        state.examActive = false;
+        state.examFinished = true;
+        state.examEndTime = new Date();
+        state.finalLeaderboard = msg.leaderboard || [];
+        renderFinalResultsScreen();
+      }
+    }
+
+    function renderStudentQuestion(qIndex, timeLimit) {
+      const q = QUESTIONS[qIndex];
       const total = QUESTIONS.length;
 
-      // Reset validation error & selection
       el.answerErrorBox.classList.add('hidden');
       el.answerErrorBox.classList.remove('flex');
+      el.studentWaitingAnswerBox.classList.add('hidden');
+      el.studentRevealCard.classList.add('hidden');
+      el.studentActionFooter.classList.remove('hidden');
+      el.nextQuestionBtn.disabled = false;
+
       state.currentSelection = q.type === 'multi-choice' ? [] : '';
 
-      // Update badges & progress
       el.questionCounterBadge.textContent = `Soru ${q.id} / ${total}`;
-      el.questionTypeBadge.textContent = getQuestionTypeLabel(q.type);
-      el.examProgressBar.style.width = `${((state.currentIndex + 1) / total) * 100}%`;
-      el.nextBtnText.textContent =
-        state.currentIndex === total - 1 ? 'Sınavı Tamamla' : 'Sonraki Soru';
+      el.questionTypeBadge.textContent = q.isTest
+        ? `Test • ${TEST_POINTS} Puan`
+        : 'Açık Uçlu • Alkış Ödüllü';
+      el.examProgressBar.style.width = `${((qIndex + 1) / total) * 100}%`;
 
-      // Re-trigger smooth animation
       el.questionCard.classList.remove('animate-fade-slide');
       void el.questionCard.offsetWidth;
       el.questionCard.classList.add('animate-fade-slide');
 
-      // Render Question Body
-      let bodyHtml = '';
-      if (q.arabicTop) {
-        bodyHtml += `
-          <div class="p-4 sm:p-5 rounded-2xl bg-brand-50/70 border border-brand-100 text-right">
-            <p class="arabic-text text-2xl sm:text-3xl text-brand-900 font-bold">${escapeHtml(q.arabicTop)}</p>
-          </div>
-        `;
-      }
+      el.questionBody.innerHTML = renderQuestionMarkup(q);
 
-      bodyHtml += `
-        <h2 class="text-lg sm:text-xl font-bold text-stone-900 leading-relaxed">
-          <span class="text-brand-700 mr-1">${q.id}.</span> ${escapeHtml(q.text)}
-        </h2>
-      `;
-
-      if (q.arabicMiddle) {
-        bodyHtml += `
-          <div class="p-4 sm:p-5 rounded-2xl bg-amber-50/60 border border-amber-200/70 text-right">
-            <p class="arabic-text text-xl sm:text-2xl text-stone-900 font-bold">${escapeHtml(q.arabicMiddle)}</p>
-          </div>
-        `;
-      }
-
-      if (q.textAfter) {
-        bodyHtml += `
-          <p class="text-base sm:text-lg font-semibold text-stone-800 leading-relaxed">
-            ${escapeHtml(q.textAfter)}
-          </p>
-        `;
-      }
-
-      if (q.hint) {
-        bodyHtml += `
-          <p class="inline-flex items-center gap-1.5 text-xs font-medium text-brand-700 bg-brand-50 px-3 py-1.5 rounded-lg border border-brand-100">
-            <i data-lucide="info" class="w-3.5 h-3.5"></i>
-            <span>${escapeHtml(q.hint)}</span>
-          </p>
-        `;
-      }
-
-      el.questionBody.innerHTML = bodyHtml;
-
-      // Render Answer Controls
       if (q.type === 'short-text') {
         el.answerArea.innerHTML = `
           <div>
@@ -1135,8 +2411,8 @@
               id="shortAnswerInput"
               type="text"
               autocomplete="off"
-              placeholder="${escapeHtml(q.placeholder || 'Cevabınızı buraya yazın...')}"
-              class="w-full px-4 py-3.5 rounded-xl border border-stone-300 bg-stone-50/50 focus:bg-white text-stone-900 text-base placeholder:text-stone-400 focus:outline-none focus:ring-2 focus:ring-brand-500/30 focus:border-brand-600 transition"
+              placeholder="${escapeHtml(q.placeholder || 'Cevabınızı yazın...')}"
+              class="w-full px-4 py-3.5 rounded-xl border border-stone-300 bg-stone-50/50 focus:bg-white text-stone-900 text-base focus:outline-none focus:ring-2 focus:ring-brand-500/30 focus:border-brand-600 transition"
             />
           </div>
         `;
@@ -1148,7 +2424,7 @@
         input.addEventListener('keydown', (e) => {
           if (e.key === 'Enter') {
             e.preventDefault();
-            submitCurrentQuestion();
+            submitStudentQuestion(false);
           }
         });
         setTimeout(() => input.focus(), 50);
@@ -1162,22 +2438,22 @@
             <textarea
               id="longAnswerInput"
               rows="4"
-              placeholder="${escapeHtml(q.placeholder || 'Cevabınızı detaylı şekilde yazın...')}"
-              class="w-full px-4 py-3.5 rounded-xl border border-stone-300 bg-stone-50/50 focus:bg-white text-stone-900 text-base placeholder:text-stone-400 focus:outline-none focus:ring-2 focus:ring-brand-500/30 focus:border-brand-600 transition resize-y"
+              placeholder="${escapeHtml(q.placeholder || 'Cevabınızı yazın...')}"
+              class="w-full px-4 py-3.5 rounded-xl border border-stone-300 bg-stone-50/50 focus:bg-white text-stone-900 text-base focus:outline-none focus:ring-2 focus:ring-brand-500/30 focus:border-brand-600 transition resize-y"
             ></textarea>
           </div>
         `;
-        const textarea = document.getElementById('longAnswerInput');
+        const ta = document.getElementById('longAnswerInput');
         const counter = document.getElementById('charCountLabel');
-        textarea.addEventListener('input', () => {
-          state.currentSelection = textarea.value;
-          counter.textContent = `${textarea.value.trim().length} karakter`;
+        ta.addEventListener('input', () => {
+          state.currentSelection = ta.value;
+          counter.textContent = `${ta.value.trim().length} karakter`;
           hideAnswerError();
         });
-        setTimeout(() => textarea.focus(), 50);
+        setTimeout(() => ta.focus(), 50);
       } else if (q.type === 'single-choice') {
         el.answerArea.innerHTML = `
-          <div class="grid grid-cols-1 sm:grid-cols-2 gap-3" id="choiceGrid">
+          <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
             ${q.options
               .map(
                 (opt, idx) => `
@@ -1186,7 +2462,7 @@
                 data-opt-idx="${idx}"
                 class="choice-option group text-left flex items-center gap-3.5 p-4 rounded-2xl border-2 border-stone-200 bg-white hover:border-brand-400 hover:bg-brand-50/40 transition-all"
               >
-                <span class="choice-badge w-8 h-8 rounded-lg bg-stone-100 text-stone-700 font-bold text-sm flex items-center justify-center shrink-0 group-hover:bg-brand-100 group-hover:text-brand-800 transition-colors">
+                <span class="choice-badge w-8 h-8 rounded-lg bg-stone-100 text-stone-700 font-bold text-sm flex items-center justify-center shrink-0">
                   ${escapeHtml(opt.label)}
                 </span>
                 <span class="text-sm sm:text-base font-medium text-stone-800">${escapeHtml(opt.value)}</span>
@@ -1199,6 +2475,7 @@
         const buttons = el.answerArea.querySelectorAll('.choice-option');
         buttons.forEach((btn) => {
           btn.addEventListener('click', () => {
+            if (state.studentSubmittedCurrent) return;
             const idx = Number(btn.getAttribute('data-opt-idx'));
             const opt = q.options[idx];
             state.currentSelection = `${opt.label}) ${opt.value}`;
@@ -1221,7 +2498,7 @@
         });
       } else if (q.type === 'multi-choice') {
         el.answerArea.innerHTML = `
-          <div class="grid grid-cols-2 sm:grid-cols-3 gap-3" id="multiChoiceGrid">
+          <div class="grid grid-cols-2 sm:grid-cols-3 gap-3">
             ${q.options
               .map(
                 (opt, idx) => `
@@ -1231,8 +2508,8 @@
                 class="multi-option flex items-center justify-between gap-2 p-3.5 rounded-2xl border-2 border-stone-200 bg-white hover:border-brand-400 hover:bg-brand-50/30 transition-all text-left"
               >
                 <span class="text-sm sm:text-base font-semibold text-stone-800">${escapeHtml(opt.value)}</span>
-                <span class="multi-check w-5 h-5 rounded-md border-2 border-stone-300 flex items-center justify-center shrink-0 transition-colors">
-                  <i data-lucide="check" class="w-3.5 h-3.5 text-white opacity-0 transition-opacity"></i>
+                <span class="multi-check w-5 h-5 rounded-md border-2 border-stone-300 flex items-center justify-center shrink-0">
+                  <i data-lucide="check" class="w-3.5 h-3.5 text-white opacity-0"></i>
                 </span>
               </button>
             `
@@ -1243,48 +2520,86 @@
         const buttons = el.answerArea.querySelectorAll('.multi-option');
         buttons.forEach((btn) => {
           btn.addEventListener('click', () => {
+            if (state.studentSubmittedCurrent) return;
             const idx = Number(btn.getAttribute('data-opt-idx'));
             const val = q.options[idx].value;
-            const existingIdx = state.currentSelection.indexOf(val);
-            const checkBox = btn.querySelector('.multi-check');
-            const checkIcon = checkBox.querySelector('svg, i');
+            const pos = state.currentSelection.indexOf(val);
+            const box = btn.querySelector('.multi-check');
+            const icon = box.querySelector('svg, i');
 
-            if (existingIdx >= 0) {
-              state.currentSelection.splice(existingIdx, 1);
+            if (pos >= 0) {
+              state.currentSelection.splice(pos, 1);
               btn.classList.remove('border-brand-700', 'bg-brand-50');
               btn.classList.add('border-stone-200', 'bg-white');
-              checkBox.classList.remove('bg-brand-700', 'border-brand-700');
-              checkBox.classList.add('border-stone-300');
-              if (checkIcon) checkIcon.classList.add('opacity-0');
+              box.classList.remove('bg-brand-700', 'border-brand-700');
+              box.classList.add('border-stone-300');
+              if (icon) icon.classList.add('opacity-0');
             } else {
               state.currentSelection.push(val);
               btn.classList.remove('border-stone-200', 'bg-white');
               btn.classList.add('border-brand-700', 'bg-brand-50');
-              checkBox.classList.remove('border-stone-300');
-              checkBox.classList.add('bg-brand-700', 'border-brand-700');
-              if (checkIcon) checkIcon.classList.remove('opacity-0');
+              box.classList.remove('border-stone-300');
+              box.classList.add('bg-brand-700', 'border-brand-700');
+              if (icon) icon.classList.remove('opacity-0');
               hideAnswerError();
             }
           });
         });
       }
 
-      if (window.lucide) {
-        window.lucide.createIcons();
-      }
-
-      startQuestionTimer(q.timeLimit);
+      if (window.lucide) window.lucide.createIcons();
+      startStudentTimer(timeLimit);
     }
 
-    function readCurrentAnswer(q) {
+    function startStudentTimer(limitSec) {
+      stopTimer();
+      state.questionTimeLeft = limitSec;
+      updateStudentTimerUI(state.questionTimeLeft, limitSec);
+
+      state.timerInterval = setInterval(() => {
+        state.questionTimeLeft -= 1;
+        updateStudentTimerUI(Math.max(0, state.questionTimeLeft), limitSec);
+        if (state.questionTimeLeft > 0 && state.questionTimeLeft <= 5 && !state.studentSubmittedCurrent) {
+          playTickSound();
+        }
+        if (state.questionTimeLeft <= 0) {
+          stopTimer();
+          if (!state.studentSubmittedCurrent) {
+            submitStudentQuestion(true);
+          }
+        }
+      }, 1000);
+    }
+
+    function updateStudentTimerUI(left, total) {
+      el.timerDisplay.textContent = formatSeconds(left);
+      const pct = total > 0 ? Math.max(0, (left / total) * 100) : 0;
+      el.timerProgressBar.style.width = `${pct}%`;
+
+      el.timerBox.classList.remove(
+        'bg-brand-50', 'border-brand-200', 'text-brand-800',
+        'bg-amber-50', 'border-amber-300', 'text-amber-800',
+        'bg-rose-50', 'border-rose-400', 'text-rose-700', 'timer-urgent'
+      );
+      el.timerProgressBar.classList.remove('bg-gold-500', 'bg-amber-500', 'bg-rose-600');
+
+      if (left <= 10) {
+        el.timerBox.classList.add('bg-rose-50', 'border-rose-400', 'text-rose-700', 'timer-urgent');
+        el.timerProgressBar.classList.add('bg-rose-600');
+      } else if (left <= 20) {
+        el.timerBox.classList.add('bg-amber-50', 'border-amber-300', 'text-amber-800');
+        el.timerProgressBar.classList.add('bg-amber-500');
+      } else {
+        el.timerBox.classList.add('bg-brand-50', 'border-brand-200', 'text-brand-800');
+        el.timerProgressBar.classList.add('bg-gold-500');
+      }
+    }
+
+    function readStudentAnswer(q) {
       if (q.type === 'multi-choice') {
         return Array.isArray(state.currentSelection) ? state.currentSelection.join(', ') : '';
       }
       return typeof state.currentSelection === 'string' ? state.currentSelection.trim() : '';
-    }
-
-    function isAnswerEmpty(val) {
-      return !val || val.trim().length === 0;
     }
 
     function hideAnswerError() {
@@ -1292,97 +2607,206 @@
       el.answerErrorBox.classList.remove('flex');
     }
 
-    function showAnswerError(msg) {
-      el.answerErrorText.textContent = msg;
-      el.answerErrorBox.classList.remove('hidden');
-      el.answerErrorBox.classList.add('flex');
-      el.questionCard.classList.remove('animate-shake');
-      void el.questionCard.offsetWidth;
-      el.questionCard.classList.add('animate-shake');
-    }
-
-    function submitCurrentQuestion() {
+    function submitStudentQuestion(isTimeout) {
+      if (state.studentSubmittedCurrent) return;
       const q = QUESTIONS[state.currentIndex];
-      const val = readCurrentAnswer(q);
+      const val = readStudentAnswer(q);
 
-      if (isAnswerEmpty(val)) {
-        const msg =
+      if (!isTimeout && (!val || val.length === 0)) {
+        el.answerErrorText.textContent =
           q.type === 'single-choice' || q.type === 'multi-choice'
-            ? 'Boş soru bırakılamaz. Devam etmek için lütfen en az bir seçenek işaretleyin.'
-            : 'Boş soru bırakılamaz. Devam etmek için lütfen cevabınızı yazın.';
-        showAnswerError(msg);
+            ? 'Boş soru bırakılamaz. Lütfen en az bir seçenek işaretleyin.'
+            : 'Boş soru bırakılamaz. Lütfen cevabınızı yazın.';
+        el.answerErrorBox.classList.remove('hidden');
+        el.answerErrorBox.classList.add('flex');
+        el.questionCard.classList.remove('animate-shake');
+        void el.questionCard.offsetWidth;
+        el.questionCard.classList.add('animate-shake');
         return;
       }
 
-      stopTimer();
+      state.studentSubmittedCurrent = true;
+      const timeSpent = Math.max(1, QUESTION_TIME_LIMIT - state.questionTimeLeft);
+
+      // Lock inputs
+      el.answerArea.querySelectorAll('input, textarea, button').forEach((node) => {
+        node.disabled = true;
+      });
+      el.studentActionFooter.classList.add('hidden');
+      el.studentWaitingAnswerBox.classList.remove('hidden');
+
       state.answers.push({
+        index: state.currentIndex,
         id: q.id,
         question: q.text,
-        type: q.type,
+        isTest: q.isTest,
         answer: val,
-        timedOut: false,
-        timeSpent: Math.max(1, q.timeLimit - state.questionTimeLeft)
+        publishedAnswer: '',
+        pointsEarned: 0,
+        timeSpent: timeSpent,
+        timedOut: isTimeout
       });
 
-      advanceToNextOrFinish();
-    }
-
-    function advanceToNextOrFinish() {
-      if (state.currentIndex + 1 < QUESTIONS.length) {
-        state.currentIndex += 1;
-        renderCurrentQuestion();
-        window.scrollTo({ top: 0, behavior: 'smooth' });
-      } else {
-        finishExam();
+      if (state.hostConn && state.hostConn.open) {
+        state.hostConn.send({
+          type: 'SUBMIT_ANSWER',
+          questionIndex: state.currentIndex,
+          answer: val,
+          timeSpent: timeSpent,
+          timedOut: isTimeout
+        });
       }
     }
 
     // =========================================================================
-    // 9. EXAM COMPLETION & EXPORT
+    // 8. STUDENT ANTI-CHEAT / TAB-LEAVE DETECTION
     // =========================================================================
-    function finishExam() {
-      stopTimer();
-      state.examActive = false;
-      state.examFinished = true;
-      state.examEndTime = new Date();
+    function handleStudentFocusViolation(reason) {
+      if (state.role !== 'student' || !state.examActive || state.examFinished) return;
 
-      playSuccessChime();
+      const now = Date.now();
+      if (now - state.lastViolationTimestamp < 1500) return;
+      state.lastViolationTimestamp = now;
 
-      el.examScreen.classList.add('hidden');
-      el.resultScreen.classList.remove('hidden');
-      el.warningModal.classList.add('hidden');
-      el.warningModal.classList.remove('flex');
+      const qNum = QUESTIONS[state.currentIndex] ? QUESTIONS[state.currentIndex].id : '-';
+      const timeStr = new Date().toLocaleTimeString('tr-TR', {
+        hour: '2-digit',
+        minute: '2-digit',
+        second: '2-digit'
+      });
 
-      const fullName = `${state.studentFirstName} ${state.studentLastName}`;
-      const answeredCount = state.answers.filter((a) => !isAnswerEmpty(a.answer)).length;
-      const timedOutCount = state.answers.filter((a) => a.timedOut && isAnswerEmpty(a.answer)).length;
-      const elapsedSec = Math.max(
-        1,
-        Math.round((state.examEndTime.getTime() - state.examStartTime.getTime()) / 1000)
-      );
+      state.violations.push({
+        index: state.violations.length + 1,
+        questionNumber: qNum,
+        time: timeStr,
+        reason: reason
+      });
 
-      el.resultStudentName.textContent = fullName;
-      el.resultTimestamp.textContent = `Tamamlanma: ${state.examEndTime.toLocaleString('tr-TR')}`;
-      el.headerSubtitle.textContent = `${fullName} • Sınav Tamamlandı`;
+      el.headerViolationCount.textContent = String(state.violations.length);
+      el.modalViolationCount.textContent = String(state.violations.length);
+      el.headerViolationBadge.classList.remove('bg-stone-100', 'text-stone-700', 'border-stone-200');
+      el.headerViolationBadge.classList.add('bg-rose-50', 'text-rose-700', 'border-rose-200');
 
-      el.statAnswered.textContent = `${answeredCount} / ${QUESTIONS.length}`;
-      el.statTimedOut.textContent = String(timedOutCount);
-      el.statDuration.textContent = formatSeconds(elapsedSec);
-      el.statViolations.textContent = String(state.violations.length);
+      playWarningAlarm();
+      el.warningModal.classList.remove('hidden');
+      el.warningModal.classList.add('flex');
 
-      // Render Violation Log
-      if (state.violations.length === 0) {
+      // Immediately report student's violation to Host
+      if (state.hostConn && state.hostConn.open) {
+        state.hostConn.send({
+          type: 'VIOLATION',
+          questionNumber: qNum,
+          time: timeStr,
+          reason: reason,
+          totalCount: state.violations.length
+        });
+      }
+    }
+
+    document.addEventListener('visibilitychange', () => {
+      if (document.hidden) handleStudentFocusViolation('Sekme değiştirildi');
+    });
+
+    window.addEventListener('blur', () => {
+      handleStudentFocusViolation('Tarayıcı penceresinden çıkıldı');
+    });
+
+    window.addEventListener('popstate', () => {
+      if (state.role === 'student' && state.examActive && !state.examFinished) {
+        try {
+          window.history.pushState({ examLock: true }, '', window.location.href);
+        } catch (e) {}
+        showToast('Sınav sırasında önceki soruya dönüş yapılamaz.', 'error');
+      }
+    });
+
+    // =========================================================================
+    // 9. FINAL RESULTS & EXPORT
+    // =========================================================================
+    function renderFinalResultsScreen() {
+      showScreen(el.resultScreen);
+      playApplauseSound();
+
+      const timeStr = (state.examEndTime || new Date()).toLocaleString('tr-TR');
+      el.resultTimestamp.textContent = `Tamamlanma: ${timeStr} • Oda: ${state.roomCode}`;
+
+      if (state.role === 'host') {
+        el.resultTitleName.textContent = `Sınıf Sonuç Raporu (${state.studentsMap.size} Aday)`;
+        el.resultHeroScore.textContent = `${MAX_TEST_SCORE} Puan`;
+        el.studentFinalAnswersSection.classList.add('hidden');
+      } else {
+        const fullName = `${state.studentFirstName} ${state.studentLastName}`;
+        el.resultTitleName.textContent = fullName;
+        el.resultHeroScore.textContent = `${state.studentTestScore} / ${MAX_TEST_SCORE}`;
+        el.studentFinalAnswersSection.classList.remove('hidden');
+
+        el.answersReviewList.innerHTML = state.answers
+          .map(
+            (item) => `
+          <div class="p-4 rounded-2xl border border-stone-200 bg-white space-y-2">
+            <div class="flex items-start justify-between gap-3">
+              <p class="text-sm font-semibold text-stone-800">
+                <span class="text-brand-700 font-bold">${item.id}.</span> ${escapeHtml(item.question)}
+              </p>
+              <span class="text-[11px] font-bold px-2.5 py-0.5 rounded-full shrink-0 ${
+                item.isTest
+                  ? item.pointsEarned > 0
+                    ? 'bg-emerald-100 text-emerald-800'
+                    : 'bg-rose-100 text-rose-700'
+                  : 'bg-stone-100 text-stone-600'
+              }">
+                ${item.isTest ? `+${item.pointsEarned} Puan` : 'Açık Uçlu'}
+              </span>
+            </div>
+            <div class="px-3.5 py-2 rounded-xl bg-stone-50 text-sm text-stone-900 font-medium">
+              <strong>Cevabınız:</strong> ${item.answer ? escapeHtml(item.answer) : '<span class="italic text-amber-700">Süre doldu</span>'}
+            </div>
+            ${
+              item.publishedAnswer
+                ? `<div class="px-3.5 py-2 rounded-xl bg-emerald-50/70 border border-emerald-200 text-xs text-emerald-900"><strong>Yayınlanan Cevap:</strong> ${escapeHtml(item.publishedAnswer)}</div>`
+                : ''
+            }
+          </div>
+        `
+          )
+          .join('');
+      }
+
+      // Render Leaderboard
+      el.finalLeaderboardBody.innerHTML = state.finalLeaderboard
+        .map(
+          (row, i) => `
+        <tr class="${state.role === 'student' && row.id === state.studentId ? 'bg-brand-50/70 font-bold' : ''}">
+          <td class="px-4 py-3 font-extrabold text-brand-800">${i + 1}</td>
+          <td class="px-4 py-3 font-semibold text-stone-900">${escapeHtml(row.name)}</td>
+          <td class="px-4 py-3 font-extrabold text-brand-800">${row.testScore} / ${MAX_TEST_SCORE}</td>
+          <td class="px-4 py-3 font-semibold text-gold-600">👏 ${row.applauseCount}</td>
+          <td class="px-4 py-3">
+            <span class="px-2 py-0.5 rounded-full text-xs font-bold ${
+              row.violationCount > 0 ? 'bg-rose-100 text-rose-700' : 'bg-emerald-50 text-emerald-700'
+            }">
+              ${row.violationCount}
+            </span>
+          </td>
+        </tr>
+      `
+        )
+        .join('');
+
+      // Render Security Report
+      const logs = state.role === 'host' ? state.hostViolationsLog : state.violations;
+      if (logs.length === 0) {
         el.violationReportList.innerHTML =
-          '<p class="text-emerald-700 font-medium">Sınav boyunca hiçbir sekme değişikliği veya pencere ihlali tespit edilmedi.</p>';
+          '<p class="text-emerald-700 font-medium">Sınav boyunca hiçbir tarayıcıdan ayrılma ihlali tespit edilmedi.</p>';
       } else {
         el.violationReportIcon.setAttribute('data-lucide', 'shield-alert');
         el.violationReportIcon.classList.remove('text-emerald-600');
         el.violationReportIcon.classList.add('text-rose-600');
-        el.violationReportList.innerHTML = state.violations
+        el.violationReportList.innerHTML = logs
           .map(
             (v) => `
-          <div class="flex items-center justify-between gap-2 px-3 py-2 rounded-lg bg-rose-50/80 border border-rose-200/70 text-rose-800">
-            <span><strong>#${v.index}</strong> • Soru ${v.questionNumber}: ${escapeHtml(v.reason)}</span>
+          <div class="flex items-center justify-between gap-2 px-3 py-2 rounded-lg bg-rose-50 border border-rose-200/80 text-rose-900">
+            <span><strong>${escapeHtml(v.studentName || `${state.studentFirstName} ${state.studentLastName}`)}</strong> • Soru ${v.questionNumber}: ${escapeHtml(v.reason)}</span>
             <span class="font-mono text-[11px] shrink-0">${escapeHtml(v.time)}</span>
           </div>
         `
@@ -1390,93 +2814,30 @@
           .join('');
       }
 
-      // Render Answers Review
-      el.answersReviewList.innerHTML = state.answers
-        .map((item) => {
-          const empty = isAnswerEmpty(item.answer);
-          return `
-            <div class="p-4 rounded-2xl border border-stone-200 bg-white space-y-2">
-              <div class="flex items-start justify-between gap-3">
-                <p class="text-sm font-semibold text-stone-800 leading-snug">
-                  <span class="text-brand-700 font-bold">${item.id}.</span> ${escapeHtml(item.question)}
-                </p>
-                <span class="text-[11px] font-semibold px-2 py-0.5 rounded-full shrink-0 ${
-                  empty
-                    ? 'bg-amber-100 text-amber-800'
-                    : 'bg-emerald-50 text-emerald-700 border border-emerald-200'
-                }">
-                  ${empty ? 'Süre Doldu' : `${item.timeSpent} sn`}
-                </span>
-              </div>
-              <div class="px-3.5 py-2.5 rounded-xl text-sm ${
-                empty
-                  ? 'bg-amber-50/70 text-amber-800 italic'
-                  : 'bg-stone-50 text-stone-900 font-medium border border-stone-100'
-              }">
-                ${empty ? 'Süre dolduğu için cevap verilmedi.' : escapeHtml(item.answer)}
-              </div>
-            </div>
-          `;
-        })
-        .join('');
-
-      // Save to localStorage safely
-      try {
-        localStorage.setItem('last_exam_result', JSON.stringify(buildReportObject()));
-      } catch (e) {}
-
-      if (window.lucide) {
-        window.lucide.createIcons();
-      }
-      window.scrollTo({ top: 0, behavior: 'smooth' });
-    }
-
-    function buildReportObject() {
-      const elapsedSec =
-        state.examStartTime && state.examEndTime
-          ? Math.max(1, Math.round((state.examEndTime - state.examStartTime) / 1000))
-          : 0;
-      return {
-        ogrenci: `${state.studentFirstName} ${state.studentLastName}`,
-        tarih: state.examEndTime ? state.examEndTime.toLocaleString('tr-TR') : '',
-        toplamSoru: QUESTIONS.length,
-        cevaplananSoru: state.answers.filter((a) => !isAnswerEmpty(a.answer)).length,
-        toplamSureSaniye: elapsedSec,
-        sekmeIhlalSayisi: state.violations.length,
-        ihlaller: state.violations,
-        cevaplar: state.answers
-      };
+      if (window.lucide) window.lucide.createIcons();
     }
 
     function buildPlainTextReport() {
-      const data = buildReportObject();
       const lines = [
         '==================================================',
-        'ONLINE DEĞERLENDİRME SINAVI — SONUÇ RAPORU',
+        'CANLI P2P ONLINE SINAV — SONUÇ RAPORU',
         '==================================================',
-        `Ad Soyad       : ${data.ogrenci}`,
-        `Tamamlanma     : ${data.tarih}`,
-        `Cevaplanan     : ${data.cevaplananSoru} / ${data.toplamSoru}`,
-        `Toplam Süre    : ${formatSeconds(data.toplamSureSaniye)}`,
-        `Sekme İhlali   : ${data.sekmeIhlalSayisi}`,
-        ''
+        `Oda Kodu : ${state.roomCode}`,
+        `Tarih    : ${(state.examEndTime || new Date()).toLocaleString('tr-TR')}`,
+        '',
+        '--- TEST PUANLARI SIRALAMASI (MAKS. 35 PUAN) ---'
       ];
-
-      if (data.ihlaller.length > 0) {
-        lines.push('--- GÜVENLİK / SEKME İHLAL KAYDI ---');
-        data.ihlaller.forEach((v) => {
-          lines.push(`#${v.index} [${v.time}] Soru ${v.questionNumber}: ${v.reason}`);
-        });
-        lines.push('');
-      }
-
-      lines.push('--- VERİLEN CEVAPLAR ---');
-      data.cevaplar.forEach((c) => {
-        lines.push(`${c.id}. ${c.question}`);
-        lines.push(`   Cevap: ${isAnswerEmpty(c.answer) ? '(Süre doldu - Cevapsız)' : c.answer} [${c.timeSpent} sn]`);
-        lines.push('');
+      state.finalLeaderboard.forEach((r, i) => {
+        lines.push(`${i + 1}. ${r.name} — ${r.testScore}/${MAX_TEST_SCORE} Puan | Alkış: ${r.applauseCount} | Sekme İhlali: ${r.violationCount}`);
       });
 
+      const logs = state.role === 'host' ? state.hostViolationsLog : state.violations;
+      if (logs.length > 0) {
+        lines.push('', '--- TARAYICIDAN AYRILMA RAPORU ---');
+        logs.forEach((v) => {
+          lines.push(`[${v.time}] ${v.studentName || `${state.studentFirstName} ${state.studentLastName}`} - Soru ${v.questionNumber}: ${v.reason}`);
+        });
+      }
       return lines.join('\n');
     }
 
@@ -1492,107 +2853,85 @@
       setTimeout(() => URL.revokeObjectURL(url), 1000);
     }
 
-    function copyTextToClipboard(text) {
-      if (navigator.clipboard && navigator.clipboard.writeText) {
-        navigator.clipboard
-          .writeText(text)
-          .then(() => showToast('Sonuç raporu panoya kopyalandı.', 'success'))
-          .catch(() => fallbackCopy(text));
+    // =========================================================================
+    // 10. EVENT LISTENERS & INIT
+    // =========================================================================
+    function setRoleTab(tab) {
+      if (tab === 'host') {
+        el.roleHostTab.classList.add('bg-white', 'text-brand-800', 'shadow-sm');
+        el.roleHostTab.classList.remove('text-stone-600');
+        el.roleStudentTab.classList.remove('bg-white', 'text-brand-800', 'shadow-sm');
+        el.roleStudentTab.classList.add('text-stone-600');
+        el.startExamForm.classList.add('hidden');
+        el.hostEntryPanel.classList.remove('hidden');
       } else {
-        fallbackCopy(text);
+        el.roleStudentTab.classList.add('bg-white', 'text-brand-800', 'shadow-sm');
+        el.roleStudentTab.classList.remove('text-stone-600');
+        el.roleHostTab.classList.remove('bg-white', 'text-brand-800', 'shadow-sm');
+        el.roleHostTab.classList.add('text-stone-600');
+        el.hostEntryPanel.classList.add('hidden');
+        el.startExamForm.classList.remove('hidden');
       }
     }
 
-    function fallbackCopy(text) {
-      const ta = document.createElement('textarea');
-      ta.value = text;
-      ta.style.position = 'fixed';
-      ta.style.opacity = '0';
-      document.body.appendChild(ta);
-      ta.select();
-      try {
-        document.execCommand('copy');
-        showToast('Sonuç raporu panoya kopyalandı.', 'success');
-      } catch (e) {
-        showToast('Kopyalama desteklenmiyor, lütfen TXT olarak indirin.', 'error');
-      }
-      ta.remove();
-    }
+    el.roleStudentTab.addEventListener('click', () => setRoleTab('student'));
+    el.roleHostTab.addEventListener('click', () => setRoleTab('host'));
 
-    // =========================================================================
-    // 10. EVENT LISTENERS
-    // =========================================================================
     el.soundToggleBtn.addEventListener('click', () => {
       state.soundEnabled = !state.soundEnabled;
       el.soundLabel.textContent = state.soundEnabled ? 'Ses Açık' : 'Ses Kapalı';
       el.soundIcon.setAttribute('data-lucide', state.soundEnabled ? 'volume-2' : 'volume-x');
-      el.soundIcon.classList.toggle('text-brand-600', state.soundEnabled);
-      el.soundIcon.classList.toggle('text-stone-400', !state.soundEnabled);
       if (window.lucide) window.lucide.createIcons();
-      if (state.soundEnabled) {
-        ensureAudioContext();
-        showToast('Sesli uyarılar açıldı.', 'info');
-      } else {
-        showToast('Sesli uyarılar kapatıldı.', 'info');
-      }
+      if (state.soundEnabled) ensureAudioContext();
     });
 
     el.testSoundBtn.addEventListener('click', () => {
       ensureAudioContext();
-      if (!state.soundEnabled) {
-        state.soundEnabled = true;
-        el.soundLabel.textContent = 'Ses Açık';
-      }
       playWarningAlarm();
       showToast('Uyarı sesi test edildi.', 'info');
+    });
+
+    el.testApplauseBtn.addEventListener('click', () => {
+      ensureAudioContext();
+      triggerApplauseCelebration('Örnek Aday');
+    });
+
+    el.createRoomBtn.addEventListener('click', createHostRoom);
+
+    el.copyRoomCodeBtn.addEventListener('click', () => {
+      copyTextToClipboard(state.roomCode, `Oda kodu (${state.roomCode}) kopyalandı.`);
+    });
+
+    el.copyRoomLinkBtn.addEventListener('click', () => {
+      const url = `${window.location.origin}${window.location.pathname}?room=${state.roomCode}`;
+      copyTextToClipboard(url, 'Doğrudan katılım linki kopyalandı.');
+    });
+
+    el.addDemoStudentsBtn.addEventListener('click', addDemoStudents);
+    el.hostStartExamBtn.addEventListener('click', hostStartExam);
+    el.hostPublishAnswerBtn.addEventListener('click', hostPublishAnswer);
+    el.hostNextQuestionBtn.addEventListener('click', hostAdvanceNext);
+    el.dismissHostAlertBtn.addEventListener('click', () => {
+      el.hostLiveAlertBanner.classList.add('hidden');
+      el.hostLiveAlertBanner.classList.remove('flex');
     });
 
     el.startExamForm.addEventListener('submit', (e) => {
       e.preventDefault();
       const first = el.firstNameInput.value.trim();
       const last = el.lastNameInput.value.trim();
+      const code = el.roomCodeInput.value.trim().toUpperCase();
 
-      if (first.length < 2 || last.length < 2) {
-        el.formErrorText.textContent = 'Lütfen geçerli bir ad ve soyad (en az 2 karakter) girin.';
+      if (first.length < 2 || last.length < 2 || code.length < 4) {
+        el.formErrorText.textContent = 'Lütfen adınızı, soyadınızı ve geçerli oda kodunu girin.';
         el.formErrorBox.classList.remove('hidden');
         el.formErrorBox.classList.add('flex');
         return;
       }
-
-      el.formErrorBox.classList.add('hidden');
-      el.formErrorBox.classList.remove('flex');
-
-      // Unlock Web Audio API on user gesture
-      ensureAudioContext();
-
-      state.studentFirstName = first;
-      state.studentLastName = last;
-      state.examActive = true;
-      state.examFinished = false;
-      state.currentIndex = 0;
-      state.answers = [];
-      state.violations = [];
-      state.examStartTime = new Date();
-
-      // Lock history to discourage back button
-      try {
-        window.history.pushState({ examLock: true }, '', window.location.href);
-      } catch (err) {}
-
-      const fullName = `${first} ${last}`;
-      el.studentNameLabel.textContent = fullName;
-      el.headerSubtitle.textContent = `Aday: ${fullName}`;
-      el.headerViolationBadge.classList.remove('hidden');
-      el.headerViolationBadge.classList.add('inline-flex');
-      el.headerViolationCount.textContent = '0';
-
-      el.welcomeScreen.classList.add('hidden');
-      el.examScreen.classList.remove('hidden');
-
-      renderCurrentQuestion();
+      joinRoomAsStudent(first, last, code);
     });
 
-    el.nextQuestionBtn.addEventListener('click', submitCurrentQuestion);
+    el.nextQuestionBtn.addEventListener('click', () => submitStudentQuestion(false));
 
     el.dismissWarningBtn.addEventListener('click', () => {
       el.warningModal.classList.add('hidden');
@@ -1600,35 +2939,38 @@
     });
 
     el.copyResultsBtn.addEventListener('click', () => {
-      copyTextToClipboard(buildPlainTextReport());
+      copyTextToClipboard(buildPlainTextReport(), 'Sonuç raporu panoya kopyalandı.');
     });
 
     el.downloadTxtBtn.addEventListener('click', () => {
-      const safeName = `${state.studentFirstName}_${state.studentLastName}`
-        .toLowerCase()
-        .replace(/[^a-z0-9ğüşıöç]+/gi, '_');
-      triggerDownload(`sinav_sonucu_${safeName}.txt`, buildPlainTextReport(), 'text/plain;charset=utf-8');
+      triggerDownload(`p2p_sinav_sonucu_${state.roomCode || 'rapor'}.txt`, buildPlainTextReport(), 'text/plain;charset=utf-8');
     });
 
     el.downloadJsonBtn.addEventListener('click', () => {
-      const safeName = `${state.studentFirstName}_${state.studentLastName}`
-        .toLowerCase()
-        .replace(/[^a-z0-9ğüşıöç]+/gi, '_');
-      triggerDownload(
-        `sinav_sonucu_${safeName}.json`,
-        JSON.stringify(buildReportObject(), null, 2),
-        'application/json;charset=utf-8'
-      );
+      const payload = {
+        odaKodu: state.roomCode,
+        tarih: (state.examEndTime || new Date()).toLocaleString('tr-TR'),
+        liderlikTablosu: state.finalLeaderboard,
+        ihlaller: state.role === 'host' ? state.hostViolationsLog : state.violations
+      };
+      triggerDownload(`p2p_sinav_sonucu_${state.roomCode || 'rapor'}.json`, JSON.stringify(payload, null, 2), 'application/json;charset=utf-8');
     });
 
-    el.printReportBtn.addEventListener('click', () => {
-      window.print();
-    });
+    el.printReportBtn.addEventListener('click', () => window.print());
 
-    // Initialize icons on load
+    // Auto-fill ?room=CODE from URL if shared via link
+    try {
+      const params = new URLSearchParams(window.location.search);
+      const roomParam = params.get('room');
+      if (roomParam) {
+        el.roomCodeInput.value = roomParam.trim().toUpperCase();
+        setRoleTab('student');
+      }
+    } catch (e) {}
+
     if (window.lucide) {
       window.lucide.createIcons();
     }
   </script>
 </body>
-</html>
+</html
