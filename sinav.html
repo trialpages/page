@@ -203,8 +203,8 @@
           <!-- Compact Rules -->
           <div class="grid grid-cols-2 sm:grid-cols-4 gap-2.5 text-xs">
             <div class="p-3 rounded-xl bg-stone-50 border border-stone-200/70">
-              <p class="font-bold text-stone-900">Sıralı &amp; 40 sn</p>
-              <p class="text-stone-500 mt-0.5">Host başlatınca 27 soru sırayla açılır</p>
+              <p class="font-bold text-stone-900">40 sn + 5×30 sn Ek</p>
+              <p class="text-stone-500 mt-0.5">Her aday en fazla 5 kez +30 sn ek süre alabilir</p>
             </div>
             <div class="p-3 rounded-xl bg-stone-50 border border-stone-200/70">
               <p class="font-bold text-stone-900">Test: 5 Puan</p>
@@ -542,9 +542,19 @@
             </span>
           </div>
 
-          <div id="timerBox" class="inline-flex items-center gap-2 px-3.5 py-1.5 rounded-xl bg-brand-50 border border-brand-200 text-brand-800 font-bold text-sm tabular-nums transition-colors">
-            <i data-lucide="clock" class="w-4 h-4"></i>
-            <span id="timerDisplay">00:40</span>
+          <div class="flex items-center gap-2">
+            <button
+              id="extraTimeBtn"
+              type="button"
+              class="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-gold-100 hover:bg-gold-300/60 border border-gold-400/70 text-brand-900 font-bold text-xs transition disabled:opacity-45 disabled:cursor-not-allowed"
+            >
+              <i data-lucide="plus-circle" class="w-3.5 h-3.5 text-gold-600"></i>
+              <span id="extraTimeBtnLabel">+30 sn Ek Süre (5)</span>
+            </button>
+            <div id="timerBox" class="inline-flex items-center gap-2 px-3.5 py-1.5 rounded-xl bg-brand-50 border border-brand-200 text-brand-800 font-bold text-sm tabular-nums transition-colors">
+              <i data-lucide="clock" class="w-4 h-4"></i>
+              <span id="timerDisplay">00:40</span>
+            </div>
           </div>
         </div>
 
@@ -849,6 +859,8 @@
     // 1. EXAM QUESTIONS (27 Questions • 40s Each • 7 Tests x 5 pts = 35)
     // =========================================================================
     const QUESTION_TIME_LIMIT = 40;
+    const MAX_EXTRA_TIME_USES = 5;
+    const EXTRA_TIME_SECONDS = 30;
     const TEST_POINTS = 5;
 
     const QUESTIONS = [
@@ -905,7 +917,7 @@
         isTest: false,
         timeLimit: QUESTION_TIME_LIMIT,
         arabicTop: 'صِرَاطَ الَّذِينَ أَنْعَمْتَ عَلَيْهِمْ غَيْرِ الْمَغْضُوبِ عَلَيْهِمْ وَلَا الضَّالِّينَ',
-        text: 'Ayet meali şöyle: “Kendilerine nimet verdiğin kimselerin yoluna ilet.” Nisa suresi 69. ayette Allah bu nimet verdiği kimseleri dört grupta anlatıyor:',
+        text: 'Yukarıdaki ayet meali şöyle: “Kendilerine nimet verdiğin kimselerin yoluna ilet.” Nisa suresi 69. ayette Allah bu nimet verdiği kimseleri dört grupta anlatıyor:',
         arabicMiddle: 'وَمَنْ يُطِعِ اللّٰهَ وَالرَّسُولَ فَاُولٰٓئِكَ مَعَ الَّذ۪ينَ اَنْعَمَ اللّٰهُ عَلَيْهِمْ مِنَ النَّبِيّ۪نَ وَالصِّدّ۪يق۪ينَ وَالشُّهَدَٓاءِ وَالصَّالِح۪ينَۚ وَحَسُنَ اُولٰٓئِكَ رَف۪يقًا',
         textAfter: 'Ayeti, bir başka ayetle tefsir etmiş oluyoruz böylece. Çünkü Kur’an’ın ilk müfessiri yine Kur’an’ın kendisidir. Peki kim o nimet verilen dört grup:',
         placeholder: 'Nimet verilen dört grubu yazın...',
@@ -916,8 +928,8 @@
         type: 'short-text',
         isTest: false,
         timeLimit: QUESTION_TIME_LIMIT,
-        text: '“De ki” ile başlayan kaç sure öğrendik bugüne kadar, hatırlıyor musun?',
-        placeholder: 'Sayısını yazın...',
+        text: '“De ki” ifadesiyle başlayan hangi sureleri öğrendik bugüne kadar? Hatırlıyor musun?',
+        placeholder: 'Sure isimlerini yazın...',
         modelAnswer: '4 sure (Kâfirûn, İhlas, Felak, Nas; Cin suresi ile birlikte 5 sure).'
       },
       {
@@ -1047,19 +1059,24 @@
       },
       {
         id: 20,
-        type: 'short-text',
+        type: 'single-choice',
         isTest: false,
         timeLimit: QUESTION_TIME_LIMIT,
         text: 'Öğrendiğimiz sureler içinde en çok yemin ifadesi geçen _______ suresinde Allah, beş kez yemin ettikten sonra insanın nankör olduğunu söylüyor. Hatırlayabildin mi?',
-        placeholder: 'Surenin adını yazın...',
-        modelAnswer: 'Âdiyât suresi.'
+        options: [
+          { label: 'A', value: 'Hümeze' },
+          { label: 'B', value: 'Kadir' },
+          { label: 'C', value: 'Duha' },
+          { label: 'D', value: 'Tekasür' }
+        ],
+        modelAnswer: 'Âdiyât suresi (5 yeminle başlar).'
       },
       {
         id: 21,
         type: 'short-text',
         isTest: false,
         timeLimit: QUESTION_TIME_LIMIT,
-        text: 'İçinde büyük oranda benzer ayetlerin yer aldığı sure, imamlar bile okumaktan çekinir namazlarda?',
+        text: 'İçinde benzer ayetlerin yer aldığı bir sure var, imamlar bile okumaktan çekinir namazlarda?',
         placeholder: 'Surenin adını yazın...',
         modelAnswer: 'Kâfirûn suresi.'
       },
@@ -1187,6 +1204,8 @@
       examEndTime: null,
 
       questionTimeLeft: QUESTION_TIME_LIMIT,
+      currentQuestionTotalLimit: QUESTION_TIME_LIMIT,
+      extraTimeUsesLeft: MAX_EXTRA_TIME_USES,
       timerInterval: null,
 
       // Student local records
@@ -1439,6 +1458,8 @@
       // Student Exam
       questionCounterBadge: document.getElementById('questionCounterBadge'),
       questionTypeBadge: document.getElementById('questionTypeBadge'),
+      extraTimeBtn: document.getElementById('extraTimeBtn'),
+      extraTimeBtnLabel: document.getElementById('extraTimeBtnLabel'),
       timerBox: document.getElementById('timerBox'),
       timerDisplay: document.getElementById('timerDisplay'),
       examProgressBar: document.getElementById('examProgressBar'),
@@ -2611,6 +2632,8 @@
       state.currentIndex = 0;
       state.answers = [];
       state.studentTestScore = 0;
+      state.extraTimeUsesLeft = MAX_EXTRA_TIME_USES;
+      updateExtraTimeBtnUI();
 
       try {
         window.history.pushState({ examLock: true }, '', window.location.href);
@@ -2787,14 +2810,38 @@
       startStudentTimer(QUESTION_TIME_LIMIT);
     }
 
+    function updateExtraTimeBtnUI() {
+      if (!el.extraTimeBtn || !el.extraTimeBtnLabel) return;
+      if (state.extraTimeUsesLeft > 0) {
+        el.extraTimeBtn.disabled = false;
+        el.extraTimeBtnLabel.textContent = `+${EXTRA_TIME_SECONDS} sn Ek Süre (${state.extraTimeUsesLeft})`;
+      } else {
+        el.extraTimeBtn.disabled = true;
+        el.extraTimeBtnLabel.textContent = 'Ek Süre Bitti (0)';
+      }
+    }
+
+    function useExtraTime() {
+      if (!state.examActive || state.examFinished || state.extraTimeUsesLeft <= 0) return;
+      state.extraTimeUsesLeft -= 1;
+      state.questionTimeLeft += EXTRA_TIME_SECONDS;
+      state.currentQuestionTotalLimit += EXTRA_TIME_SECONDS;
+      updateExtraTimeBtnUI();
+      updateStudentTimerUI(state.questionTimeLeft, state.currentQuestionTotalLimit);
+      playAllDoneChime();
+      showToast(`+${EXTRA_TIME_SECONDS} saniye ek süre eklendi! Kalan hak: ${state.extraTimeUsesLeft}`, 'success');
+    }
+
     function startStudentTimer(limitSec) {
       stopTimer();
+      state.currentQuestionTotalLimit = limitSec;
       state.questionTimeLeft = limitSec;
-      updateStudentTimerUI(state.questionTimeLeft, limitSec);
+      updateExtraTimeBtnUI();
+      updateStudentTimerUI(state.questionTimeLeft, state.currentQuestionTotalLimit);
 
       state.timerInterval = setInterval(() => {
         state.questionTimeLeft -= 1;
-        updateStudentTimerUI(Math.max(0, state.questionTimeLeft), limitSec);
+        updateStudentTimerUI(Math.max(0, state.questionTimeLeft), state.currentQuestionTotalLimit);
         if (state.questionTimeLeft > 0 && state.questionTimeLeft <= 5) {
           playTickSound();
         }
@@ -2859,7 +2906,7 @@
       }
 
       stopTimer();
-      const timeSpent = Math.max(1, QUESTION_TIME_LIMIT - state.questionTimeLeft);
+      const timeSpent = Math.max(1, state.currentQuestionTotalLimit - state.questionTimeLeft);
       const isCorrect = q.isTest ? evaluateTestAnswer(q, val) : false;
       const pointsEarned = isCorrect ? TEST_POINTS : 0;
       if (pointsEarned > 0) state.studentTestScore += pointsEarned;
@@ -3148,6 +3195,7 @@
       joinRoomAsStudent(first, last, code);
     });
 
+    el.extraTimeBtn.addEventListener('click', useExtraTime);
     el.nextQuestionBtn.addEventListener('click', () => submitStudentQuestion(false));
 
     el.dismissWarningBtn.addEventListener('click', () => {
